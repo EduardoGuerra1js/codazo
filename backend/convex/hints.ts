@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { mappingForAlias } from "./catalog";
+import { getProblemStatement, loginOmegaUp } from "./omegaup";
+import {
+  buildCoachQuestion,
+  clipForPrompt,
+  levelInstruction,
+} from "./prompts";
 import {
   chatComplete,
   createRagflowSession,
@@ -22,19 +28,17 @@ import {
   type HintSessionRow,
   type SubmitRow,
 } from "./supabase";
-import { LEVEL_INTRO, LEVEL_META, levelsForFront, mergeLevels } from "./levels";
+import { LEVEL_META, levelsForFront, mergeLevels } from "./levels";
 
-function questionForLevel(
-  level: number,
-  verdict: string,
-  ragQuery: string,
-  userQuestion?: string,
-): string {
-  const intro = LEVEL_INTRO[level] ?? LEVEL_INTRO[1];
-  const extra = userQuestion?.trim()
-    ? `\nPregunta del alumno: ${userQuestion.trim()}`
-    : "";
-  return `${intro}\nVeredicto: ${verdict}.\nTema de búsqueda: ${ragQuery}.${extra}`;
+async function loadStatement(alias: string): Promise<string> {
+  try {
+    const token = await loginOmegaUp();
+    const st = await getProblemStatement(token, alias);
+    return st ? clipForPrompt(st.markdown) : "";
+  } catch (err) {
+    console.error(`No se pudo leer enunciado de ${alias} para el prompt`, err);
+    return "";
+  }
 }
 
 function userVisibleContent(level: number, question?: string): string {
@@ -121,9 +125,14 @@ export const ask = action({
 
     const mapping = mappingForAlias(submit.alias);
     const prior = await listHintMessages(session.id);
+    const statement = await loadStatement(submit.alias);
     const q =
-      questionForLevel(level, submit.verdict, mapping.rag_query, question) +
-      historyForRag(prior);
+      buildCoachQuestion({
+        level,
+        verdict: submit.verdict,
+        ragQuery: mapping.rag_query,
+        userQuestion: question,
+      }) + historyForRag(prior);
 
     await insertHintMessage({
       session_id: session.id,
@@ -145,10 +154,12 @@ export const ask = action({
       sessionId: ragflowSessionId,
       question: q,
       verdict: submit.verdict,
-      code: submit.source ?? "",
+      code: clipForPrompt(submit.source ?? "", 8000),
+      statement,
       rag_query: mapping.rag_query,
       topic: mapping.topic,
       level,
+      level_instruction: levelInstruction(level),
     });
 
     let positions: ChunkPosition[] = chat.positions;

@@ -1,7 +1,8 @@
 /**
  * Cliente RAGFlow (ingest/retrieval/chat viven en ai/ragflow; aquí solo se consume).
  *
- * Flujo IA: rag_query + código + veredicto → POST /api/v1/chat/completions
+ * Flujo IA: rag_query + código + veredicto + enunciado → PUT prompt del assistant
+ * → POST /api/v1/chat/completions (kwargs {statement,verdict,code,level_instruction})
  * → pista + reference.chunks[].positions para el overlay.
  *
  * npx convex env set RAGFLOW_BASE_URL http://127.0.0.1
@@ -9,6 +10,8 @@
  * npx convex env set RAGFLOW_CHAT_ID <uuid del assistant>
  * npx convex env set RAGFLOW_DATASET_ID <uuid del dataset informatics>
  */
+
+import { COACH_SYSTEM, coachPromptConfig } from "./prompts";
 
 export type ChunkPosition = [number, number, number, number, number];
 
@@ -117,6 +120,29 @@ function parseChatPayload(data: unknown, fallbackSession: string): ChatResult {
   return { answer, positions, chunks, session_id };
 }
 
+/** Fija el system prompt en español del assistant (placeholders {statement} {verdict} …). */
+export async function ensureCoachPrompt(): Promise<void> {
+  const chatId = process.env.RAGFLOW_CHAT_ID;
+  if (!chatId) {
+    throw new Error("Falta RAGFLOW_CHAT_ID (assistant creado en RAGFlow).");
+  }
+  try {
+    const data = await ragFetch(`/chats/${encodeURIComponent(chatId)}`);
+    const inner = asRecord(asRecord(data).data ?? data);
+    const prompt = asRecord(inner.prompt_config ?? inner.prompt);
+    if (prompt.system === COACH_SYSTEM) return;
+  } catch {
+    // GET por id no existe en algunas versiones: igual escribimos el prompt.
+  }
+  const path = `/chats/${encodeURIComponent(chatId)}`;
+  const body = JSON.stringify({ prompt_config: coachPromptConfig() });
+  try {
+    await ragFetch(path, { method: "PUT", body });
+  } catch {
+    await ragFetch(path, { method: "PATCH", body });
+  }
+}
+
 export async function createRagflowSession(name: string): Promise<string> {
   const chatId = process.env.RAGFLOW_CHAT_ID;
   if (!chatId) {
@@ -139,13 +165,20 @@ export async function chatComplete(args: {
   question: string;
   verdict: string;
   code: string;
+  statement: string;
   rag_query: string;
   topic: string;
   level: number;
+  level_instruction: string;
 }): Promise<ChatResult> {
   const chatId = process.env.RAGFLOW_CHAT_ID;
   if (!chatId) {
     throw new Error("Falta RAGFLOW_CHAT_ID");
+  }
+  try {
+    await ensureCoachPrompt();
+  } catch (err) {
+    console.error("No se pudo fijar el system prompt del assistant", err);
   }
   const data = await ragFetch("/chat/completions", {
     method: "POST",
@@ -156,9 +189,11 @@ export async function chatComplete(args: {
       stream: false,
       verdict: args.verdict,
       code: args.code,
+      statement: args.statement,
       rag_query: args.rag_query,
       topic: args.topic,
       level: args.level,
+      level_instruction: args.level_instruction,
     }),
   });
   return parseChatPayload(data, args.sessionId);

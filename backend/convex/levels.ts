@@ -1,9 +1,3 @@
-export const LEVEL_INTRO: Record<number, string> = {
-  1: "Diagnóstico: qué se rompió con este veredicto. No expliques cómo arreglarlo ni des código.",
-  2: "Guía socrática desde el libro. Una pregunta. Nunca el código ni la solución.",
-  3: "Solución explicada del método del libro, con pinpoint. No dumps de código.",
-};
-
 export const LEVEL_META: Array<{ id: 1 | 2 | 3; title: string }> = [
   { id: 1, title: "Diagnóstico" },
   { id: 2, title: "Guía" },
