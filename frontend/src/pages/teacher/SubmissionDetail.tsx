@@ -1,8 +1,11 @@
-import { ArrowLeft, Download } from 'lucide-react'
+import { ArrowLeft, BookOpen, FileDown, MessageCircleQuestion, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Badge, Button, Card, Kicker } from '../../components/ui'
-import { api, ApiError, type HintSession, type TeacherStudentRow } from '../../lib/api'
+import { VerdictBadge } from '../../components/Glossary'
+import { Markdown } from '../../components/Markdown'
+import { Button, Card, Kicker } from '../../components/ui'
+import { api, ApiError, type HintSession, type TeacherStudentRow, type TeacherSubmit } from '../../lib/api'
+import { excerptText, mergeSessionFeedback } from '../../lib/feedback'
 import { useSession } from '../../lib/session'
 
 export function SubmissionDetailPage() {
@@ -10,6 +13,7 @@ export function SubmissionDetailPage() {
   const { user } = useSession()
   const navigate = useNavigate()
   const [student, setStudent] = useState<TeacherStudentRow | null>(null)
+  const [submit, setSubmit] = useState<TeacherSubmit | null>(null)
   const [session, setSession] = useState<HintSession | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -17,7 +21,12 @@ export function SubmissionDetailPage() {
     if (!user) return
     api
       .teacherStudent(user.id, studentId)
-      .then((res) => setStudent(res.student))
+      .then((res) => {
+        setStudent(res.student)
+        // El veredicto real viene del submit, no del avance de niveles del chat.
+        const hs = res.hint_sessions.find((s) => s.id === sessionId)
+        setSubmit(res.submits.find((s) => s.id === hs?.submit_id) ?? null)
+      })
       .catch(() => {})
     api
       .hintsBySession(sessionId, studentId)
@@ -25,11 +34,24 @@ export function SubmissionDetailPage() {
       .catch((err) => setError(err instanceof ApiError ? err.message : 'No se pudo cargar el envío.'))
   }, [studentId, sessionId, user])
 
-  const verdict = session ? (session.unlocked_level >= 3 ? 'AC' : 'WA') : null
-  const assistantMsgs = session?.levels
-    .flatMap((l) => l.messages ?? [])
-    .filter((m) => m.role === 'assistant')
-    .map((m) => m.content)
+  const feedback = session ? mergeSessionFeedback(session) : null
+  const excerpt = feedback ? excerptText(feedback.excerptChunks) : ''
+
+  const downloadPdf = async () => {
+    if (!session || !feedback) return
+    const { downloadFeedbackPdf } = await import('../../lib/pdf')
+    downloadFeedbackPdf({
+      studentName: student?.display_name || student?.username || 'Alumno',
+      problemTitle: session.alias,
+      alias: session.alias,
+      verdict: submit?.verdict ?? null,
+      score: submit?.score ?? null,
+      date: submit?.created_at,
+      excerpt,
+      feedback: feedback.generalText,
+      questions: feedback.askedQuestions.map((q) => q.content),
+    })
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -37,54 +59,74 @@ export function SubmissionDetailPage() {
         <div className="flex items-center gap-2 text-sm">
           <button
             onClick={() => navigate(`/teacher/alumno/${studentId}`)}
-            className="cursor-pointer text-tn-text-secondary hover:text-tn-text-primary"
+            className="cursor-pointer text-tn-text-secondary transition-colors hover:text-tn-text-primary"
           >
             <ArrowLeft size={15} className="-mt-0.5 inline" /> {student?.display_name || student?.username || 'Ficha'}
           </button>
           <span className="text-tn-text-secondary">/</span>
           <span className="font-semibold">{session?.alias ?? 'Envío'}</span>
         </div>
-        <Button variant="outline" icon={Download} disabled>
-          Descargar detalle
+        <Button variant="outline" icon={FileDown} onClick={downloadPdf} disabled={!session || !feedback}>
+          Descargar reporte
         </Button>
       </header>
 
       <div className="flex-1 overflow-y-auto p-8">
         {error ? <p className="mb-4 text-sm text-tn-danger">{error}</p> : null}
-        {!session ? (
+        {!session || !feedback ? (
           <p className="text-sm text-tn-text-secondary">Cargando…</p>
         ) : (
-          <>
-            <div className="mb-6 flex items-center gap-3">
-              <h2 className="text-xl font-bold">{session.alias}</h2>
-              {verdict ? <Badge tone={verdict === 'AC' ? 'success' : 'danger'}>{verdict}</Badge> : null}
+          <div className="mx-auto max-w-3xl animate-fade-in space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold">{session.alias}</h2>
+                <p className="text-[12px] text-tn-text-secondary">
+                  {student?.display_name || student?.username}
+                  {submit ? ` · ${new Date(submit.created_at).toLocaleString('es-MX')}` : ''}
+                  {submit ? ` · puntaje ${submit.score} de 1` : ''}
+                </p>
+              </div>
+              <VerdictBadge verdict={submit?.verdict} size="full" />
             </div>
 
-            <div className="grid grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <Kicker>Código enviado</Kicker>
-                <Card className="bg-tn-terminal p-4 text-sm text-tn-text-secondary" style={{ fontFamily: 'var(--font-primary)' }}>
-                  GET /teacher/student no expone el código todavía. El backend necesita agregar el campo `source` a la
-                  respuesta para que esta vista sea real (hoy es boceto).
-                </Card>
-              </div>
-              <div className="space-y-2">
-                <Kicker>Retroalimentación general</Kicker>
-                <Card className="space-y-2 p-4 text-sm">
-                  {assistantMsgs && assistantMsgs.length > 0 ? (
-                    assistantMsgs.map((c, i) => <p key={i}>{c}</p>)
-                  ) : (
-                    <p className="text-tn-text-secondary">
-                      Sin respuesta del coach todavía (nivel {session.unlocked_level} de 3 abierto).
-                    </p>
-                  )}
-                  <p className="text-xs text-tn-text-secondary">
-                    {session.levels.filter((l) => l.status === 'done').length} de 3 niveles con retroalimentación completa.
-                  </p>
-                </Card>
-              </div>
+            <div className="space-y-2">
+              <Kicker className="flex items-center gap-1.5">
+                <Sparkles size={12} /> Retroalimentación que recibió
+              </Kicker>
+              <Card className="p-5">
+                <Markdown text={feedback.generalText} />
+              </Card>
             </div>
-          </>
+
+            <div className="space-y-2">
+              <Kicker className="flex items-center gap-1.5">
+                <BookOpen size={12} /> Material del curso citado
+              </Kicker>
+              {excerpt ? (
+                <div className="relative rounded-lg p-5" style={{ background: 'var(--color-tn-paper)' }}>
+                  <div className="pointer-events-none absolute inset-1 rounded border-2 border-tn-warning" />
+                  <p className="relative whitespace-pre-line text-sm leading-relaxed text-[#1f2335]">{excerpt}</p>
+                </div>
+              ) : (
+                <p className="text-sm text-tn-text-secondary">Sin material citado en este envío.</p>
+              )}
+            </div>
+
+            {feedback.askedQuestions.length ? (
+              <div className="space-y-2">
+                <Kicker className="flex items-center gap-1.5">
+                  <MessageCircleQuestion size={12} /> Preguntas del alumno
+                </Kicker>
+                <div className="space-y-1.5">
+                  {feedback.askedQuestions.map((q) => (
+                    <p key={q.id} className="rounded-lg bg-tn-surface px-3.5 py-2 text-sm text-tn-text-primary">
+                      “{q.content}”
+                    </p>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
         )}
       </div>
     </div>

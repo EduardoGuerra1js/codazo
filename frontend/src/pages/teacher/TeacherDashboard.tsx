@@ -1,7 +1,8 @@
 import { ChevronRight, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Card, verdictTone } from '../../components/ui'
+import { VerdictBadge } from '../../components/Glossary'
+import { Button, Card } from '../../components/ui'
 import { PdfCard } from '../../components/ExerciseRow'
 import { api, ApiError, type TeacherDashboard } from '../../lib/api'
 import { COURSE } from '../../lib/catalog'
@@ -46,9 +47,9 @@ export function TeacherDashboardPage() {
         <section className="grid grid-cols-4 gap-4">
           {[
             ['Alumnos en el curso', totals?.students ?? '—'],
-            ['Problemas del contest', problemCount],
+            ['Ejercicios del curso', problemCount],
             ['Envíos totales', totals?.submits ?? '—'],
-            ['AC totales', totals?.accepted ?? '—'],
+            ['AC (Accepted)', totals?.accepted ?? '—'],
           ].map(([label, value]) => (
             <Card key={label} className="p-4">
               <p className="text-2xl font-bold text-tn-text-primary">{value}</p>
@@ -60,7 +61,7 @@ export function TeacherDashboardPage() {
         <section className="space-y-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-tn-text-secondary">Libros y guías (PDF)</p>
           <div className="flex gap-4">
-            <PdfCard title="arreglos-recorrido.pdf" />
+            <PdfCard title="Libro del curso" />
           </div>
           <label className="block max-w-md text-xs font-semibold text-tn-text-secondary">
             OmegaUp Contest Alias
@@ -108,7 +109,7 @@ export function TeacherDashboardPage() {
                       <td className="px-4 py-3">{s.submit_count}</td>
                       <td className="px-4 py-3">{s.accepted_count}</td>
                       <td className="px-4 py-3">
-                        {s.last_submit ? <Badge tone={verdictTone(s.last_submit.verdict)}>{s.last_submit.verdict}</Badge> : '—'}
+                        {s.last_submit ? <VerdictBadge verdict={s.last_submit.verdict} /> : '—'}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Button variant="outline" icon={ChevronRight} onClick={() => navigate(`/teacher/alumno/${s.id}`)}>

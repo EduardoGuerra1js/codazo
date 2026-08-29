@@ -181,6 +181,13 @@ export type ProblemStatement = {
   images: Record<string, string>;
 };
 
+/** Cada problema define qué lenguajes acepta y sus límites reales. */
+export type ProblemMeta = {
+  languages: string[];
+  time_limit?: string;
+  memory_limit?: number;
+};
+
 function asRecord(v: unknown): Record<string, unknown> {
   return v !== null && typeof v === "object" ? (v as Record<string, unknown>) : {};
 }
@@ -227,6 +234,35 @@ export async function getProblemStatement(
     return null;
   }
   return statement;
+}
+
+/**
+ * Lenguajes y límites del problema. Va sin contest_alias porque la vista de
+ * concurso no incluye `languages`. Si el único lenguaje es "cat", el problema
+ * se responde con la salida literal en vez de con código.
+ */
+export async function getProblemMeta(
+  token: string,
+  alias: string,
+): Promise<ProblemMeta> {
+  const url = new URL(apiUrl("/problem/details/"));
+  url.searchParams.set("problem_alias", alias);
+  url.searchParams.set("auth_token", token);
+
+  const res = await fetch(url.toString(), { headers: authHeaders(token) });
+  const data = await readJson(res);
+
+  const languages = Array.isArray(data.languages)
+    ? data.languages.filter((l): l is string => typeof l === "string")
+    : [];
+  const limits = asRecord(asRecord(data.settings).limits);
+
+  return {
+    languages,
+    time_limit: typeof limits.TimeLimit === "string" ? limits.TimeLimit : undefined,
+    memory_limit:
+      typeof limits.MemoryLimit === "number" ? limits.MemoryLimit : undefined,
+  };
 }
 
 function parseProblems(data: OmegaUpJson): OmegaUpProblem[] {

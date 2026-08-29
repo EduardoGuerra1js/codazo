@@ -1,4 +1,4 @@
-import { LogIn } from 'lucide-react'
+import { GraduationCap, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui'
@@ -51,12 +51,24 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-tn-bg">
-      <div className="w-[420px] rounded-2xl border border-tn-border bg-tn-surface p-8">
-        <div className="mb-1 text-center text-2xl font-bold text-tn-primary" style={{ fontFamily: 'var(--font-primary)' }}>
-          Codazo
+    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-tn-bg">
+      {/* Halo de fondo: da profundidad sin distraer del formulario. */}
+      <div className="pointer-events-none absolute -top-40 left-1/2 size-[620px] -translate-x-1/2 rounded-full bg-tn-primary/10 blur-[120px]" />
+
+      <div className="animate-rise relative w-[430px] rounded-2xl border border-tn-border bg-tn-surface p-8 shadow-2xl">
+        <div className="mb-6 text-center">
+          <div className="mb-3 flex justify-center">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-tn-primary/15 text-tn-primary">
+              <GraduationCap size={26} />
+            </span>
+          </div>
+          <div className="text-2xl font-bold text-tn-primary" style={{ fontFamily: 'var(--font-primary)' }}>
+            Codazo
+          </div>
+          <p className="mt-1.5 text-sm leading-relaxed text-tn-text-secondary">
+            Practica programación con un tutor que te guía con el material de tu curso, no con la respuesta.
+          </p>
         </div>
-        <p className="mb-6 text-center text-sm text-tn-text-secondary">Coach socrático para programación competitiva</p>
 
         <div className="mb-5 flex rounded-lg border border-tn-border bg-tn-bg p-1">
           {(['student', 'teacher'] as Role[]).map((r) => (
@@ -93,11 +105,11 @@ export function LoginPage() {
         {error ? <p className="mb-3 text-sm text-tn-danger">{error}</p> : null}
 
         <Button icon={LogIn} loading={loading} className="w-full justify-center" onClick={submit}>
-          Continuar a la demo
+          Entrar
         </Button>
 
-        <p className="mt-4 text-center text-xs text-tn-text-secondary">
-          Sin contraseña real: se registra automáticamente la 1ª vez. Clerk se integra después.
+        <p className="mt-4 text-center text-xs leading-relaxed text-tn-text-secondary">
+          Si es tu primera vez, se crea tu cuenta con estos datos.
         </p>
       </div>
     </div>

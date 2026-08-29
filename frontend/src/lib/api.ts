@@ -1,3 +1,5 @@
+import { FALLBACK_PROBLEMS } from './catalog'
+
 export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:3211'
 
 export class ApiError extends Error {
@@ -42,6 +44,12 @@ export interface Problem {
   topic: string
   rag_query: string
   statement_url: string
+  statement?: string
+  statement_images?: Record<string, string>
+  /** Lenguajes que acepta OmegaUp para este problema (['cat'] = salida literal). */
+  languages?: string[]
+  time_limit?: string
+  memory_limit?: number
 }
 
 export interface SubmitResult {
@@ -61,6 +69,11 @@ export interface HintLevelMessage {
   content: string
   created_at: string
   level: number
+  meta?: {
+    positions?: [number, number, number, number, number][]
+    chunks?: RagChunk[]
+    prompt?: string
+  }
 }
 
 export interface HintLevel {
@@ -102,6 +115,20 @@ export interface ReportSession {
   alias: string
   unlocked_level: number
   levels: HintLevel[]
+}
+
+export type ProgressStatus = 'started' | 'in_progress' | 'solved'
+
+export interface ProgressRow {
+  id?: string
+  user_id?: string
+  alias: string
+  status: ProgressStatus
+  last_verdict?: string | null
+  best_score?: number | null
+  submit_count?: number | null
+  hint_level?: number | null
+  updated_at?: string
 }
 
 export interface UserReport {
@@ -161,10 +188,21 @@ export interface TeacherDashboard {
   students: TeacherStudentRow[]
 }
 
+/** OmegaUp a veces manda el alias crudo; el catálogo local tiene el nombre legible. */
+function displayTitle(title: string, alias: string): string {
+  const catalog = FALLBACK_PROBLEMS.find((p) => p.alias === alias)
+  if (catalog?.title) return catalog.title
+  const raw = (title || alias).trim()
+  if (/\s/.test(raw) || !/[_-]/.test(raw)) return raw
+  const words = raw.replace(/[_-]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export const api = {
   health: () => request<{ status: string }>('/health'),
 
-  problems: () => request<Problem[]>('/problems'),
+  problems: async () =>
+    (await request<Problem[]>('/problems')).map((p) => ({ ...p, title: displayTitle(p.title, p.alias) })),
 
   register: (body: { username: string; password: string; display_name?: string; role?: Role }) =>
     request<PublicUser>('/users', { method: 'POST', body: JSON.stringify(body) }),
@@ -187,6 +225,20 @@ export const api = {
     request<{ user_id: string; sessions: HintSession[] }>(`/hints?user_id=${encodeURIComponent(userId)}`),
 
   report: (userId: string) => request<UserReport>(`/report?user_id=${encodeURIComponent(userId)}`),
+
+  progress: (userId: string, alias?: string) =>
+    request<{ user_id: string; progress: ProgressRow[] }>(
+      `/progress?user_id=${encodeURIComponent(userId)}${alias ? `&alias=${encodeURIComponent(alias)}` : ''}`,
+    ),
+
+  recordProgress: (body: {
+    user_id: string
+    alias: string
+    status: ProgressStatus
+    last_verdict?: string
+    score?: number
+    hint_level?: number
+  }) => request<ProgressRow>('/progress', { method: 'POST', body: JSON.stringify(body) }),
 
   reportDownloadUrl: (userId: string) => `${API_BASE}/report?user_id=${encodeURIComponent(userId)}&download=1`,
 

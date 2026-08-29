@@ -25,7 +25,7 @@ export function Button({ variant = 'primary', icon: Icon, loading, className = '
     <button
       {...rest}
       disabled={rest.disabled || loading}
-      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer ${variantClass[variant]} ${className}`}
+      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-200 cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${variantClass[variant]} ${className}`}
     >
       {loading ? <Loader2 size={15} className="animate-spin" /> : Icon ? <Icon size={15} /> : null}
       {children}

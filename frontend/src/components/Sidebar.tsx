@@ -1,4 +1,4 @@
-import { Home, LayoutDashboard, LogOut, Settings } from 'lucide-react'
+import { Home, LayoutDashboard, LogOut } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { initials, roleLabel, useSession } from '../lib/session'
 
@@ -17,13 +17,11 @@ export function Sidebar() {
     user.role === 'teacher'
       ? [
           { label: 'Inicio', to: '/teacher/cursos', icon: Home },
-          { label: 'Clases', to: '/teacher/cursos', icon: LayoutDashboard },
-          { label: 'Ajustes', to: '#', icon: Settings },
+          { label: 'Curso', to: '/teacher/curso', icon: LayoutDashboard },
         ]
       : [
           { label: 'Inicio', to: '/student', icon: Home },
-          { label: 'Cursos', to: '/student', icon: LayoutDashboard },
-          { label: 'Ajustes', to: '#', icon: Settings },
+          { label: 'Curso', to: '/student/curso', icon: LayoutDashboard },
         ]
 
   return (
@@ -35,13 +33,19 @@ export function Sidebar() {
       </div>
       <nav className="flex-1 space-y-0.5 px-3 py-2">
         {items.map((item) => {
-          const active = location.pathname === item.to || (item.to === '/student' && location.pathname.startsWith('/student'))
+          const active =
+            item.to === '/student'
+              ? location.pathname === '/student'
+              : item.to === '/student/curso'
+                ? location.pathname.startsWith('/student/curso') || location.pathname.startsWith('/student/historial')
+                : location.pathname === item.to || (item.to !== '/' && location.pathname.startsWith(item.to))
           const Icon = item.icon
           return (
             <Link
               key={item.label}
               to={item.to}
-              className={`flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium ${
+              viewTransition
+              className={`flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium transition-colors ${
                 active ? 'bg-tn-active-bg text-tn-primary font-semibold' : 'text-tn-text-secondary hover:text-tn-text-primary'
               }`}
             >

@@ -23,11 +23,19 @@ const beforeMount: BeforeMount = (monaco) => {
   })
 }
 
-export function CodeEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function CodeEditor({
+  value,
+  onChange,
+  language = 'python',
+}: {
+  value: string
+  onChange: (v: string) => void
+  language?: string
+}) {
   return (
     <Editor
       height="100%"
-      language="python"
+      language={language}
       theme="tokyo-night"
       value={value}
       beforeMount={beforeMount}

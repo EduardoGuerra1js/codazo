@@ -11,6 +11,39 @@ export type CatalogProblem = {
 };
 
 export const CATALOG_PROBLEMS: CatalogProblem[] = [
+  // Concurso activo (OMEGAUP_CONTEST_ALIAS=codazo-demo2).
+  // rag_query en español: el libro indexado está en español y el fallback
+  // (alias con guiones) mandaba términos en inglés que no recuperan nada.
+  {
+    alias: "Suma-de-numeros-elevados",
+    title: "Suma de números elevados por sí mismos",
+    topic: "ciclos",
+    rag_query: "ciclos while for dígitos de un número potencias suma acumulada",
+    url: "https://omegaup.com/arena/problem/Suma-de-numeros-elevados/",
+  },
+  {
+    alias: "derivando_polinomios",
+    title: "Derivando polinomios",
+    topic: "arreglos",
+    rag_query:
+      "arreglos memoria dinámica coeficientes recorrido de arreglo evaluación de polinomios",
+    url: "https://omegaup.com/arena/problem/derivando_polinomios/",
+  },
+  {
+    alias: "bubble-sort-median",
+    title: "Ordenamiento Burbuja",
+    topic: "ordenamiento",
+    rag_query:
+      "ordenamiento burbuja intercambio de elementos arreglos mediana comparaciones",
+    url: "https://omegaup.com/arena/problem/bubble-sort-median/",
+  },
+  {
+    alias: "Cambiando-de-Color",
+    title: "Cambiando de Color",
+    topic: "grafos",
+    rag_query: "grafos árboles nodos adyacentes recorrido DFS suma de valores",
+    url: "https://omegaup.com/arena/problem/Cambiando-de-Color/",
+  },
   {
     alias: "sumas",
     title: "Sumas",

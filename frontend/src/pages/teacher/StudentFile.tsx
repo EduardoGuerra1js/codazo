@@ -1,7 +1,9 @@
 import { ArrowLeft, ChevronRight, Download } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Badge, Button, Card, Kicker } from '../../components/ui'
+import { VerdictBadge } from '../../components/Glossary'
+import { Button, Card, Kicker } from '../../components/ui'
+import { Hint } from '../../components/ui/tooltip'
 import { api, ApiError, type TeacherStudentDetail } from '../../lib/api'
 import { initials, useSession } from '../../lib/session'
 
@@ -61,14 +63,16 @@ export function StudentFilePage() {
           </div>
           <div className="flex gap-3">
             {[
-              ['Envíos', student?.submit_count ?? 0],
-              ['AC', ac],
-              ['WA', wa],
-            ].map(([l, v]) => (
-              <div key={l} className="rounded-lg bg-tn-bg px-4 py-2 text-center">
-                <p className="text-lg font-bold">{v}</p>
-                <p className="text-xs text-tn-text-secondary">{l}</p>
-              </div>
+              ['Envíos', student?.submit_count ?? 0, 'Total de envíos al juez'],
+              ['AC (Accepted)', ac, 'Accepted: envíos aceptados (correctos)'],
+              ['Fallidos', wa, 'Envíos que no fueron aceptados (WA, TLE, RTE, etc.)'],
+            ].map(([l, v, help]) => (
+              <Hint key={String(l)} label={String(help)}>
+                <div className="cursor-help rounded-lg bg-tn-bg px-4 py-2 text-center">
+                  <p className="text-lg font-bold">{v}</p>
+                  <p className="text-xs text-tn-text-secondary">{l}</p>
+                </div>
+              </Hint>
             ))}
           </div>
         </Card>
@@ -97,7 +101,7 @@ export function StudentFilePage() {
                       <p className="text-xs text-tn-text-secondary">{new Date(s.created_at).toLocaleString()}</p>
                     </div>
                     <div className="flex items-center gap-2.5">
-                      <Badge tone={s.verdict === 'AC' ? 'success' : 'danger'}>{s.verdict}</Badge>
+                      <VerdictBadge verdict={s.verdict} />
                       <ChevronRight size={16} className="text-tn-text-secondary" />
                     </div>
                   </button>

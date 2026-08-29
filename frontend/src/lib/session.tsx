@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { PublicUser, Role } from './api'
 
 interface SessionState {
@@ -11,19 +11,22 @@ const SessionContext = createContext<SessionState | null>(null)
 
 const STORAGE_KEY = 'codazo:session'
 
-export function SessionProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<PublicUser | null>(null)
-
-  useEffect(() => {
+/**
+ * Se lee en el estado inicial, no en un efecto: si se leyera después, el guard
+ * de rutas redirige al login en el primer render y se pierde el enlace directo.
+ */
+function readStoredUser(): PublicUser | null {
+  try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      try {
-        setUser(JSON.parse(raw))
-      } catch {
-        localStorage.removeItem(STORAGE_KEY)
-      }
-    }
-  }, [])
+    return raw ? (JSON.parse(raw) as PublicUser) : null
+  } catch {
+    localStorage.removeItem(STORAGE_KEY)
+    return null
+  }
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<PublicUser | null>(readStoredUser)
 
   const login = (u: PublicUser) => {
     setUser(u)
