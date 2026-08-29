@@ -1,0 +1,55 @@
+{
+  "judge": "https://omegaup.com",
+  "note": "RAG is the book, not this file. Contest = professor-selected aliases. Browse/select from this catalog or OmegaUp list; do not ingest statements.",
+  "contests": [
+    {
+      "id": "c3-practice",
+      "title": "Simulacro C3 (profesor)",
+      "aliases": ["sumas", "palindromo", "El-ABC-de-los-grafos", "knapsack"]
+    }
+  ],
+  "problems": [
+    {
+      "alias": "sumas",
+      "title": "Sumas",
+      "topic": "arreglos",
+      "rag_query": "arreglos suma acumulada recorrido lineal",
+      "url": "https://omegaup.com/arena/problem/sumas/"
+    },
+    {
+      "alias": "palindromo",
+      "title": "Palíndromo",
+      "topic": "strings",
+      "rag_query": "cadenas palíndromo dos punteros caracteres",
+      "url": "https://omegaup.com/arena/problem/palindromo/"
+    },
+    {
+      "alias": "El-Mural-de-Firmas-VectoresArreg",
+      "title": "El Mural de Firmas (Vectores/Arreglos)",
+      "topic": "arreglos",
+      "rag_query": "arreglos vectores índice acceso",
+      "url": "https://omegaup.com/arena/problem/El-Mural-de-Firmas-VectoresArreg/"
+    },
+    {
+      "alias": "El-ABC-de-los-grafos",
+      "title": "El ABC de los grafos",
+      "topic": "grafos",
+      "rag_query": "grafos BFS DFS recorrido cola visitados",
+      "url": "https://omegaup.com/arena/problem/El-ABC-de-los-grafos/"
+    },
+    {
+      "alias": "pes-2023-caminos-en-grafos",
+      "title": "Caminos en grafos",
+      "topic": "grafos",
+      "rag_query": "caminos en grafos BFS distancia aristas",
+      "url": "https://omegaup.com/arena/problem/pes-2023-caminos-en-grafos/"
+    },
+    {
+      "alias": "knapsack",
+      "title": "Knapsack",
+      "topic": "dp",
+      "rag_query": "programación dinámica mochila subestructura óptima memoización",
+      "url": "https://omegaup.com/arena/problem/knapsack/"
+    }
+  ]
+}
