@@ -1,0 +1,354 @@
+/**
+ * Cliente PostgREST de Supabase (fetch, sin SDK).
+ *
+ * npx convex env set SUPABASE_URL https://xxxx.supabase.co
+ * npx convex env set SUPABASE_SERVICE_ROLE_KEY eyJ...
+ */
+
+type SupabaseConfig = {
+  url: string;
+  key: string;
+};
+
+function config(): SupabaseConfig {
+  const url = process.env.SUPABASE_URL
+    ?.replace(/\/$/, "")
+    .replace(/\/rest\/v1$/i, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) {
+    throw new Error(
+      "Falta SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY. Configúralas con npx convex env set",
+    );
+  }
+  return { url, key };
+}
+
+function restHeaders(key: string, extra?: Record<string, string>): HeadersInit {
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    "Content-Type": "application/json",
+    ...extra,
+  };
+}
+
+async function rest<T>(
+  pathAndQuery: string,
+  init: RequestInit & { key: string; url: string },
+): Promise<T> {
+  const { url, key, ...req } = init;
+  const res = await fetch(`${url}/rest/v1/${pathAndQuery}`, {
+    ...req,
+    headers: restHeaders(key, req.headers as Record<string, string> | undefined),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`Supabase ${res.status}: ${text.slice(0, 300)}`);
+  }
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
+}
+
+export type UserRole = "student" | "teacher";
+
+export type UserRow = {
+  id: string;
+  username: string;
+  password_hash: string;
+  display_name: string;
+  role: UserRole;
+  created_at: string;
+};
+
+export type PublicUser = {
+  id: string;
+  username: string;
+  display_name: string;
+  role: UserRole;
+  created_at: string;
+};
+
+export type SubmitSummary = {
+  id: string;
+  user_id: string | null;
+  alias: string;
+  verdict: string;
+  score: number;
+  language: string | null;
+  created_at: string;
+};
+
+export type SubmitRow = {
+  id: string;
+  user_id: string | null;
+  alias: string;
+  verdict: string;
+  score: number;
+  language: string | null;
+  source: string | null;
+  created_at: string;
+};
+
+export type HintSessionRow = {
+  id: string;
+  submit_id: string;
+  alias: string;
+  unlocked_level: number;
+  ragflow_session_id: string | null;
+  created_at: string;
+};
+
+export type HintMessageRow = {
+  id: string;
+  session_id: string;
+  level: number;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+};
+
+function asRole(value: unknown): UserRole {
+  return value === "teacher" ? "teacher" : "student";
+}
+
+export function toPublicUser(user: UserRow): PublicUser {
+  return {
+    id: user.id,
+    username: user.username,
+    display_name: user.display_name,
+    role: asRole(user.role),
+    created_at: user.created_at,
+  };
+}
+
+export async function createUser(row: {
+  username: string;
+  password_hash: string;
+  display_name: string;
+  role?: UserRole;
+}): Promise<PublicUser> {
+  const { url, key } = config();
+  try {
+    const rows = await rest<UserRow[]>("users", {
+      url,
+      key,
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        username: row.username,
+        password_hash: row.password_hash,
+        display_name: row.display_name,
+        role: row.role ?? "student",
+      }),
+    });
+    const user = rows[0];
+    if (!user) {
+      throw new Error("Supabase no devolvió el usuario creado");
+    }
+    return toPublicUser(user);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/duplicate|unique|23505/i.test(message)) {
+      throw new Error("username ya existe");
+    }
+    throw err;
+  }
+}
+
+export async function getUserByUsername(
+  username: string,
+): Promise<UserRow | null> {
+  const { url, key } = config();
+  const rows = await rest<UserRow[]>(
+    `users?username=eq.${encodeURIComponent(username)}&select=*&limit=1`,
+    { url, key, method: "GET" },
+  );
+  return rows[0] ?? null;
+}
+
+export async function saveSubmit(row: {
+  alias: string;
+  verdict: string;
+  score: number;
+  user_id?: string;
+  language?: string;
+  source?: string;
+}): Promise<SubmitRow> {
+  const { url, key } = config();
+  const body: Record<string, unknown> = {
+    alias: row.alias,
+    verdict: row.verdict,
+    score: row.score,
+  };
+  if (row.user_id) {
+    body.user_id = row.user_id;
+  }
+  if (row.language) {
+    body.language = row.language;
+  }
+  if (row.source !== undefined) {
+    body.source = row.source;
+  }
+  const rows = await rest<SubmitRow[]>("submits", {
+    url,
+    key,
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(body),
+  });
+  const submit = rows[0];
+  if (!submit) {
+    throw new Error("Supabase no devolvió el submit creado");
+  }
+  return submit;
+}
+
+export async function ensureHintSession(
+  submitId: string,
+  alias: string,
+): Promise<HintSessionRow> {
+  const { url, key } = config();
+  const existing = await rest<HintSessionRow[]>(
+    `hint_sessions?submit_id=eq.${encodeURIComponent(submitId)}&select=*`,
+    { url, key, method: "GET" },
+  );
+  if (existing[0]) {
+    return existing[0];
+  }
+
+  const rows = await rest<HintSessionRow[]>("hint_sessions", {
+    url,
+    key,
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      submit_id: submitId,
+      alias,
+      unlocked_level: 1,
+    }),
+  });
+  const session = rows[0];
+  if (!session) {
+    throw new Error("Supabase no devolvió la sesión de pistas");
+  }
+  return session;
+}
+
+export async function getHintSession(
+  id: string,
+): Promise<HintSessionRow | null> {
+  const { url, key } = config();
+  const rows = await rest<HintSessionRow[]>(
+    `hint_sessions?id=eq.${encodeURIComponent(id)}&select=*&limit=1`,
+    { url, key, method: "GET" },
+  );
+  return rows[0] ?? null;
+}
+
+export async function getSubmit(id: string): Promise<SubmitRow | null> {
+  const { url, key } = config();
+  const rows = await rest<SubmitRow[]>(
+    `submits?id=eq.${encodeURIComponent(id)}&select=*&limit=1`,
+    { url, key, method: "GET" },
+  );
+  return rows[0] ?? null;
+}
+
+export async function setHintSessionRagflowId(
+  sessionId: string,
+  ragflowSessionId: string,
+): Promise<void> {
+  const { url, key } = config();
+  await rest(
+    `hint_sessions?id=eq.${encodeURIComponent(sessionId)}`,
+    {
+      url,
+      key,
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ ragflow_session_id: ragflowSessionId }),
+    },
+  );
+}
+
+export async function setUnlockedLevel(
+  sessionId: string,
+  unlockedLevel: number,
+): Promise<void> {
+  const { url, key } = config();
+  await rest(`hint_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
+    url,
+    key,
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ unlocked_level: unlockedLevel }),
+  });
+}
+
+export async function insertHintMessage(row: {
+  session_id: string;
+  level: number;
+  role: "user" | "assistant";
+  content: string;
+}): Promise<HintMessageRow> {
+  const { url, key } = config();
+  const rows = await rest<HintMessageRow[]>("hint_messages", {
+    url,
+    key,
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(row),
+  });
+  const msg = rows[0];
+  if (!msg) {
+    throw new Error("Supabase no devolvió el mensaje de pista");
+  }
+  return msg;
+}
+
+export async function listHintMessages(
+  sessionId: string,
+): Promise<HintMessageRow[]> {
+  const { url, key } = config();
+  return rest<HintMessageRow[]>(
+    `hint_messages?session_id=eq.${encodeURIComponent(sessionId)}&select=*&order=created_at.asc`,
+    { url, key, method: "GET" },
+  );
+}
+
+export async function getUserById(id: string): Promise<UserRow | null> {
+  const { url, key } = config();
+  const rows = await rest<UserRow[]>(
+    `users?id=eq.${encodeURIComponent(id)}&select=*&limit=1`,
+    { url, key, method: "GET" },
+  );
+  return rows[0] ?? null;
+}
+
+export async function listStudents(): Promise<PublicUser[]> {
+  const { url, key } = config();
+  const rows = await rest<UserRow[]>(
+    "users?role=eq.student&select=id,username,display_name,role,created_at&order=created_at.asc",
+    { url, key, method: "GET" },
+  );
+  return rows.map(toPublicUser);
+}
+
+/** Historial sin `source` (el dashboard del profe no necesita el código). */
+export async function listSubmitSummaries(): Promise<SubmitSummary[]> {
+  const { url, key } = config();
+  return rest<SubmitSummary[]>(
+    "submits?select=id,user_id,alias,verdict,score,language,created_at&order=created_at.desc",
+    { url, key, method: "GET" },
+  );
+}
+
+export async function listHintSessions(): Promise<HintSessionRow[]> {
+  const { url, key } = config();
+  return rest<HintSessionRow[]>(
+    "hint_sessions?select=id,submit_id,alias,unlocked_level,created_at&order=created_at.desc",
+    { url, key, method: "GET" },
+  );
+}

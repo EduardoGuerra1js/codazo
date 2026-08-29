@@ -1,0 +1,53 @@
+import { v } from "convex/values";
+import { action } from "./_generated/server";
+import { mappingForAlias } from "./catalog";
+import { createRun, loginOmegaUp, pollVerdict } from "./omegaup";
+import { ensureHintSession, saveSubmit } from "./supabase";
+
+export const run = action({
+  args: {
+    alias: v.string(),
+    language: v.string(),
+    source: v.string(),
+    user_id: v.optional(v.string()),
+  },
+  handler: async (_ctx, { alias, language, source, user_id }) => {
+    if (!source.trim()) {
+      throw new Error("source vacío");
+    }
+
+    const token = await loginOmegaUp();
+    const guid = await createRun(token, alias, language, source);
+    const { verdict, score } = await pollVerdict(token, guid);
+
+    let submit_id: string | undefined;
+    let hint_session_id: string | undefined;
+    try {
+      const submit = await saveSubmit({
+        alias,
+        verdict,
+        score,
+        user_id,
+        language,
+        source,
+      });
+      submit_id = submit.id;
+      const session = await ensureHintSession(submit.id, alias);
+      hint_session_id = session.id;
+    } catch (err) {
+      console.error("No se pudo guardar submit/sesión en Postgres", err);
+    }
+
+    const mapping = mappingForAlias(alias);
+    return {
+      alias,
+      verdict,
+      score,
+      submit_id,
+      hint_session_id,
+      user_id,
+      topic: mapping.topic,
+      rag_query: mapping.rag_query,
+    };
+  },
+});

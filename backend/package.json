@@ -1,0 +1,14 @@
+{
+  "name": "codazo-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BFF Codazo: cliente OmegaUp + alias map + Convex",
+  "scripts": {
+    "dev": "convex dev",
+    "deploy": "convex deploy",
+    "env:sync": "convex env set --from-file .env --force"
+  },
+  "dependencies": {
+    "convex": "^1.45.0"
+  }
+}
