@@ -219,6 +219,9 @@ export const api = {
   askHint: (body: { hint_session_id: string; user_id: string; level: 1 | 2 | 3; question?: string }) =>
     request<HintResponse>('/hints', { method: 'POST', body: JSON.stringify(body) }),
 
+  resetHint: (body: { hint_session_id: string; user_id: string }) =>
+    request<HintSession>('/hints/reset', { method: 'POST', body: JSON.stringify(body) }),
+
   hintsBySession: (hintSessionId: string, userId: string) =>
     request<HintSession>(
       `/hints?hint_session_id=${encodeURIComponent(hintSessionId)}&user_id=${encodeURIComponent(userId)}`,

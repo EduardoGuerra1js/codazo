@@ -7,6 +7,7 @@ import {
   Info,
   Lightbulb,
   Lock,
+  RotateCcw,
   Send,
   Sparkles,
 } from 'lucide-react'
@@ -254,6 +255,24 @@ export function ArenaPage() {
     askTutor((lastAnswered || 1) as 1 | 2 | 3, text)
   }
 
+  const resetChat = async () => {
+    if (!sessionId || !user || tutorLoading) return
+    if (!window.confirm('¿Borrar este chat y empezar de cero?')) return
+    setTutorLoading(true)
+    try {
+      const res = await api.resetHint({ hint_session_id: sessionId, user_id: user.id })
+      setLevels(res.levels.length ? res.levels : DEFAULT_LEVELS)
+      setMessages([])
+      setExcerpt(null)
+      setUsingFallback(false)
+      setQuestion('')
+    } catch {
+      /* el hilo se queda; pueden reintentar */
+    } finally {
+      setTutorLoading(false)
+    }
+  }
+
   const hintButtonState = (level: 1 | 2 | 3) => {
     const lvl = levels.find((l) => l.id === level)
     if (!sessionId) return { disabled: true, reason: 'Envía tu código para hablar con el tutor.' }
@@ -447,7 +466,20 @@ export function ArenaPage() {
                   </Hint>
                 ) : null}
               </span>
-              <HelpDot label="El tutor te guía con el material del curso. No te da el código: te ayuda a encontrar tu error." />
+              <span className="flex items-center gap-1">
+                <Hint label="Borrar este chat y volver al nivel 1">
+                  <button
+                    type="button"
+                    disabled={!sessionId || tutorLoading}
+                    onClick={resetChat}
+                    className="cursor-pointer rounded-lg p-1.5 text-tn-text-secondary transition-colors hover:bg-tn-surface hover:text-tn-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label="Empezar de cero"
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                </Hint>
+                <HelpDot label="El tutor te guía con el material del curso. No te da el código: te ayuda a encontrar tu error." />
+              </span>
             </div>
             <div className="mt-2 flex gap-1.5">
               {([1, 2, 3] as const).map((n) => {

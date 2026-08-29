@@ -368,6 +368,21 @@ export async function listHintMessages(
   );
 }
 
+export async function resetHintSession(sessionId: string): Promise<void> {
+  const { url, key } = config();
+  await rest(
+    `hint_messages?session_id=eq.${encodeURIComponent(sessionId)}`,
+    { url, key, method: "DELETE", headers: { Prefer: "return=minimal" } },
+  );
+  await rest(`hint_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
+    url,
+    key,
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ unlocked_level: 1, ragflow_session_id: null }),
+  });
+}
+
 export async function getUserById(id: string): Promise<UserRow | null> {
   const { url, key } = config();
   const rows = await rest<UserRow[]>(

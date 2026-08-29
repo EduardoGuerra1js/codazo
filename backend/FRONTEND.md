@@ -26,6 +26,7 @@ Los ejercicios **no están en Codazo**: se listan y se juzgan en **OmegaUp** (co
 | POST | `/login` | login |
 | POST | `/submit` | enviar código al juez |
 | POST | `/hints` | pedir nivel 1, 2 o 3 |
+| POST | `/hints/reset` | borrar el hilo y volver a nivel 1 |
 | GET | `/hints?user_id=` | **sus** chats (al volver a entrar) |
 | GET | `/hints?user_id=&hint_session_id=` | un hilo (403 si no es suyo) |
 | GET | `/hints?user_id=&alias=` | chat de un problema |
@@ -47,6 +48,7 @@ POST /progress { user_id, alias, status: "started" }   → al abrir el problema
 GET  /progress?user_id=<id>           → restaura ticks / resuelto
 GET  /hints?user_id=&hint_session_id=
 POST /hints  { hint_session_id, user_id, level: 1|2|3 }
+POST /hints/reset  { hint_session_id, user_id }  → mensajes vacíos, unlocked_level=1
 GET  /report?user_id=&download=1
 ```
 
@@ -199,6 +201,18 @@ Pedir un nivel de pista. Niveles 2 y 3 pueden tardar 15–60 s (LLM).
 **400** candado (`Candado: primero completa el nivel N`) o sesión no encontrada.
 
 Orden: 1 → 2 → 3. No se puede pedir 3 si `unlocked_level` es 2.
+
+---
+
+## `POST /hints/reset`
+
+Borra los mensajes del hilo, deja `unlocked_level` en 1 y corta la sesión de RAGFlow. El `submit` no cambia.
+
+**Body** `{ "hint_session_id": "uuid", "user_id": "uuid-del-login" }`
+
+**200:** mismo shape que `GET /hints?hint_session_id=` (`levels` abiertos en 1, `messages: []`).
+
+**403** si el hilo no es de ese `user_id`. **404** sesión o alumno no encontrado.
 
 ---
 

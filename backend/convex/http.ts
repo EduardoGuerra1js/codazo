@@ -370,6 +370,43 @@ http.route({
 http.route({ path: "/hints", method: "OPTIONS", handler: corsPreflight });
 
 http.route({
+  path: "/hints/reset",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    let payload: { hint_session_id?: unknown; user_id?: unknown };
+    try {
+      payload = await request.json();
+    } catch {
+      return jsonResponse(request, { error: "JSON inválido" }, 400);
+    }
+    const { hint_session_id, user_id } = payload;
+    if (typeof hint_session_id !== "string") {
+      return jsonResponse(request, { error: "Se requiere hint_session_id" }, 400);
+    }
+    if (typeof user_id !== "string" || !user_id.trim()) {
+      return jsonResponse(request, { error: "Se requiere user_id (id del login)" }, 400);
+    }
+    try {
+      const result = await ctx.runAction(api.hints.reset, {
+        hint_session_id,
+        user_id: user_id.trim(),
+      });
+      return jsonResponse(request, result);
+    } catch (err) {
+      const message = publicError(err, "Error al reiniciar el chat");
+      const status = /no es tuya/i.test(message)
+        ? 403
+        : /no encontrad/i.test(message)
+          ? 404
+          : 502;
+      return jsonResponse(request, { error: message }, status);
+    }
+  }),
+});
+
+http.route({ path: "/hints/reset", method: "OPTIONS", handler: corsPreflight });
+
+http.route({
   path: "/report",
   method: "GET",
   handler: httpAction(async (ctx, request) => {

@@ -25,6 +25,7 @@ import {
   listHintMessages,
   listHintSessionsBySubmitIds,
   listSubmitsByUser,
+  resetHintSession,
   setHintSessionRagflowId,
   setUnlockedLevel,
   toPublicUser,
@@ -235,6 +236,15 @@ export const history = action({
     const { session } = await ownedSession(hint_session_id, user_id);
     const messages = await listHintMessages(session.id);
     return sessionChat(session, messages, user_id);
+  },
+});
+
+export const reset = action({
+  args: { hint_session_id: v.string(), user_id: v.string() },
+  handler: async (_ctx, { hint_session_id, user_id }) => {
+    const { session } = await ownedSession(hint_session_id, user_id);
+    await resetHintSession(session.id);
+    return sessionChat({ ...session, unlocked_level: 1 }, [], user_id);
   },
 });
 
