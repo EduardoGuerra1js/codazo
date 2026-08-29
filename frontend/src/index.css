@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --font-primary: "Sora", "Inter", sans-serif;
+  --font-secondary: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+
+  --color-tn-bg: #1a1b26;
+  --color-tn-surface: #24283b;
+  --color-tn-terminal: #16161e;
+  --color-tn-border: #414868;
+  --color-tn-hover: #414868;
+  --color-tn-text-primary: #c0caf5;
+  --color-tn-text-secondary: #565f89;
+  --color-tn-primary: #bb9af7;
+  --color-tn-primary-hover: #9d7cd8;
+  --color-tn-on-primary: #1a1b26;
+  --color-tn-cyan: #7dcfff;
+  --color-tn-success: #9ece6a;
+  --color-tn-success-bg: #9ece6a1f;
+  --color-tn-danger: #f7768e;
+  --color-tn-danger-bg: #f7768e1f;
+  --color-tn-warning: #e0af68;
+  --color-tn-warning-bg: #e0af681f;
+  --color-tn-paper: #a9b1d6;
+  --color-tn-active-bg: #bb9af71f;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-tn-bg);
+  color: var(--color-tn-text-primary);
+  font-family: var(--font-secondary);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--color-tn-primary);
+  color: var(--color-tn-on-primary);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-tn-border);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
