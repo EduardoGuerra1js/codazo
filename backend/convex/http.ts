@@ -119,13 +119,14 @@ http.route({
   path: "/problems",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
+    const alias = new URL(request.url).searchParams.get("alias") ?? undefined;
     try {
-      const problems = await ctx.runAction(api.problems.list);
+      const problems = await ctx.runAction(api.problems.list, { alias });
       return jsonResponse(request, problems);
     } catch (err) {
-      const message =
-        publicError(err, "Error al listar problemas");
-      return jsonResponse(request, { error: message }, 502);
+      const message = publicError(err, "Error al listar problemas");
+      const status = /no encontrado/i.test(message) ? 404 : 502;
+      return jsonResponse(request, { error: message }, status);
     }
   }),
 });

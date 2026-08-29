@@ -81,7 +81,9 @@ Si esto da 500 genérico de Convex, el isolate HTTP se murió: Ctrl+C a `npx con
 
 ### `GET /problems`
 
-Lista el contest OmegaUp (`OMEGAUP_CONTEST_ALIAS`). `topic` / `rag_query` salen del catálogo (si el alias no está, `topic: "general"`).
+Lista el contest OmegaUp (`OMEGAUP_CONTEST_ALIAS`). Cada item trae **`statement`** (markdown del enunciado, para pintarlo en el Front) y `statement_url` de respaldo. `topic` / `rag_query` salen del catálogo.
+
+Un problema: `GET /problems?alias=`.
 
 ```json
 [
@@ -90,10 +92,13 @@ Lista el contest OmegaUp (`OMEGAUP_CONTEST_ALIAS`). `topic` / `rag_query` salen 
     "title": "Matriz transpuesta o no transpuesta",
     "topic": "general",
     "rag_query": "Matriz transpuesta o no transpue",
+    "statement": "# …markdown del enunciado…",
+    "statement_images": {},
     "statement_url": "https://omegaup.com/arena/codazo-demo/#problems/Matriz-transpuesta-o-no-transpue"
   }
 ]
 ```
+
 
 Si `omegaup.com` está abierto con la cuenta `codazo`, puede salir `loginRequired`.
 

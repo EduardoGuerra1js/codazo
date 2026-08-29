@@ -20,7 +20,8 @@ Los ejercicios **no están en Codazo**: se listan y se juzgan en **OmegaUp** (co
 | Método | Ruta | Para qué |
 |--------|------|----------|
 | GET | `/health` | ¿el BFF está vivo? |
-| GET | `/problems` | **Elegir problema** (lista OmegaUp) |
+| GET | `/problems` | lista + **enunciado** (`statement`) |
+| GET | `/problems?alias=` | un problema (mismo shape, array de 1) |
 | POST | `/users` | registro alumno (`role` student) |
 | POST | `/login` | login |
 | POST | `/submit` | enviar código al juez |
@@ -37,7 +38,7 @@ Los ejercicios **no están en Codazo**: se listan y se juzgan en **OmegaUp** (co
 ```
 POST /users  o  POST /login     → guarda id (localStorage)
 GET  /hints?user_id=<id>        → restaura **su** chat (sigue ahí si se salió)
-GET  /problems                  → el alumno elige un alias
+GET  /problems                  → elige alias; pinta `statement` (markdown)
 POST /submit  { alias, language, source, user_id }
      → verdict + hint_session_id
 GET  /hints?user_id=&hint_session_id=
@@ -61,9 +62,9 @@ Si da 500 genérico de Convex, hay que relanzar `npx convex dev`.
 
 ## `GET /problems`
 
-Lista lo que hay en el **contest de OmegaUp** (`codazo-demo`). Eso es el menú del alumno: pinta `title`, al elegir usa `alias` en `/submit`. El enunciado se abre en `statement_url` (OmegaUp), no viaja en el body.
+Lista lo que hay en el **contest de OmegaUp** (`codazo-demo`). Pinta `title` en el menú y **`statement`** (markdown del enunciado) cuando el alumno abre el problema. Al elegir, usa `alias` en `/submit`.
 
-Para agregar o quitar problemas del demo: se hace **en OmegaUp** (el contest), no en Codazo. Al recargar `GET /problems` ya salen.
+Un problema: `GET /problems?alias=<alias>`.
 
 ```json
 [
@@ -72,10 +73,14 @@ Para agregar o quitar problemas del demo: se hace **en OmegaUp** (el contest), n
     "title": "Matriz transpuesta o no transpuesta",
     "topic": "general",
     "rag_query": "Matriz transpuesta o no transpue",
+    "statement": "# Matriz transpuesta...\n\n## Descripción\n...",
+    "statement_images": {},
     "statement_url": "https://omegaup.com/arena/codazo-demo/#problems/Matriz-transpuesta-o-no-transpue"
   }
 ]
 ```
+
+El Front renderiza `statement` (markdown). `statement_url` es respaldo (arena OmegaUp).
 
 Si `omegaup.com` está abierto con la cuenta `codazo`, puede salir `loginRequired`.
 

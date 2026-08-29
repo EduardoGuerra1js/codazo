@@ -175,6 +175,59 @@ export type OmegaUpProblem = {
   title: string;
 };
 
+export type ProblemStatement = {
+  language: string;
+  markdown: string;
+  images: Record<string, string>;
+};
+
+function asRecord(v: unknown): Record<string, unknown> {
+  return v !== null && typeof v === "object" ? (v as Record<string, unknown>) : {};
+}
+
+function parseStatement(raw: unknown): ProblemStatement {
+  const st = asRecord(raw);
+  const images: Record<string, string> = {};
+  const imgRaw = st.images;
+  if (imgRaw && typeof imgRaw === "object" && !Array.isArray(imgRaw)) {
+    for (const [k, val] of Object.entries(imgRaw as Record<string, unknown>)) {
+      if (typeof val === "string" && val) images[k] = val;
+    }
+  }
+  let markdown = typeof st.markdown === "string" ? st.markdown : "";
+  for (const [name, href] of Object.entries(images)) {
+    markdown = markdown.split(name).join(href);
+  }
+  return {
+    language: typeof st.language === "string" ? st.language : "es",
+    markdown,
+    images,
+  };
+}
+
+/** Enunciado (markdown) para pintar en el Front. Usa el contest para problemas no públicos. */
+export async function getProblemStatement(
+  token: string,
+  alias: string,
+): Promise<ProblemStatement | null> {
+  const contest = process.env.OMEGAUP_CONTEST_ALIAS ?? "";
+  const url = new URL(apiUrl("/problem/details/"));
+  url.searchParams.set("problem_alias", alias);
+  url.searchParams.set("auth_token", token);
+  url.searchParams.set("lang", "es");
+  if (contest) {
+    url.searchParams.set("contest_alias", contest);
+  }
+
+  const res = await fetch(url.toString(), { headers: authHeaders(token) });
+  const data = await readJson(res);
+  const statement = parseStatement(data.statement);
+  if (!statement.markdown.trim()) {
+    return null;
+  }
+  return statement;
+}
+
 function parseProblems(data: OmegaUpJson): OmegaUpProblem[] {
   const problems = data.problems;
   if (!Array.isArray(problems)) {
