@@ -205,17 +205,18 @@ function parseStatement(raw: unknown): ProblemStatement {
   };
 }
 
-/** Enunciado (markdown) para pintar en el Front. Usa el contest para problemas no públicos. */
+/** Enunciado (markdown). `inContest` manda contest_alias (problemas del concurso). */
 export async function getProblemStatement(
   token: string,
   alias: string,
+  inContest = true,
 ): Promise<ProblemStatement | null> {
   const contest = process.env.OMEGAUP_CONTEST_ALIAS ?? "";
   const url = new URL(apiUrl("/problem/details/"));
   url.searchParams.set("problem_alias", alias);
   url.searchParams.set("auth_token", token);
   url.searchParams.set("lang", "es");
-  if (contest) {
+  if (inContest && contest) {
     url.searchParams.set("contest_alias", contest);
   }
 

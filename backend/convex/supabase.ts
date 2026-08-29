@@ -437,3 +437,104 @@ export async function listHintMessageMeta(): Promise<
     { url, key, method: "GET" },
   );
 }
+
+export type ProgressStatus = "started" | "in_progress" | "solved";
+
+export type ProgressRow = {
+  id: string;
+  user_id: string;
+  alias: string;
+  status: ProgressStatus;
+  last_verdict: string | null;
+  best_score: number;
+  submit_count: number;
+  hint_level: number;
+  updated_at: string;
+};
+
+function statusRank(status: ProgressStatus): number {
+  if (status === "solved") return 2;
+  if (status === "in_progress") return 1;
+  return 0;
+}
+
+function asProgressStatus(value: unknown): ProgressStatus {
+  if (value === "solved" || value === "in_progress" || value === "started") {
+    return value;
+  }
+  return "started";
+}
+
+export async function getProgress(
+  userId: string,
+  alias: string,
+): Promise<ProgressRow | null> {
+  const { url, key } = config();
+  const rows = await rest<ProgressRow[]>(
+    `progress?user_id=eq.${encodeURIComponent(userId)}&alias=eq.${encodeURIComponent(alias)}&select=*&limit=1`,
+    { url, key, method: "GET" },
+  );
+  return rows[0] ?? null;
+}
+
+export async function listProgressByUser(userId: string): Promise<ProgressRow[]> {
+  const { url, key } = config();
+  return rest<ProgressRow[]>(
+    `progress?user_id=eq.${encodeURIComponent(userId)}&select=*&order=updated_at.desc`,
+    { url, key, method: "GET" },
+  );
+}
+
+export async function upsertProgress(input: {
+  user_id: string;
+  alias: string;
+  status: ProgressStatus;
+  last_verdict?: string;
+  score?: number;
+  hint_level?: number;
+  inc_submit?: boolean;
+}): Promise<ProgressRow> {
+  const existing = await getProgress(input.user_id, input.alias);
+  const nextStatus =
+    existing && statusRank(existing.status) > statusRank(input.status)
+      ? existing.status
+      : input.status;
+  const body = {
+    user_id: input.user_id,
+    alias: input.alias,
+    status: nextStatus,
+    last_verdict: input.last_verdict ?? existing?.last_verdict ?? null,
+    best_score: Math.max(existing?.best_score ?? 0, input.score ?? 0),
+    submit_count: (existing?.submit_count ?? 0) + (input.inc_submit ? 1 : 0),
+    hint_level: Math.max(existing?.hint_level ?? 0, input.hint_level ?? 0),
+    updated_at: new Date().toISOString(),
+  };
+
+  const { url, key } = config();
+  if (existing) {
+    const rows = await rest<ProgressRow[]>(
+      `progress?id=eq.${encodeURIComponent(existing.id)}`,
+      {
+        url,
+        key,
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(body),
+      },
+    );
+    const row = rows[0];
+    if (!row) throw new Error("Supabase no actualizó el progreso");
+    return { ...row, status: asProgressStatus(row.status) };
+  }
+
+  const rows = await rest<ProgressRow[]>("progress", {
+    url,
+    key,
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(body),
+  });
+  const row = rows[0];
+  if (!row) throw new Error("Supabase no guardó el progreso");
+  return { ...row, status: asProgressStatus(row.status) };
+}

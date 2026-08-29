@@ -397,6 +397,93 @@ http.route({
 http.route({ path: "/report", method: "OPTIONS", handler: corsPreflight });
 
 http.route({
+  path: "/progress",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    let payload: {
+      user_id?: unknown;
+      alias?: unknown;
+      status?: unknown;
+      last_verdict?: unknown;
+      score?: unknown;
+      hint_level?: unknown;
+    };
+    try {
+      payload = await request.json();
+    } catch {
+      return jsonResponse(request, { error: "JSON inválido" }, 400);
+    }
+    const { user_id, alias, status, last_verdict, score, hint_level } = payload;
+    if (typeof user_id !== "string" || !user_id.trim()) {
+      return jsonResponse(request, { error: "Se requiere user_id" }, 400);
+    }
+    if (typeof alias !== "string" || !alias.trim()) {
+      return jsonResponse(request, { error: "Se requiere alias" }, 400);
+    }
+    if (typeof status !== "string") {
+      return jsonResponse(
+        request,
+        { error: "Se requiere status: started | in_progress | solved" },
+        400,
+      );
+    }
+    if (last_verdict !== undefined && typeof last_verdict !== "string") {
+      return jsonResponse(request, { error: "last_verdict debe ser string" }, 400);
+    }
+    if (score !== undefined && typeof score !== "number") {
+      return jsonResponse(request, { error: "score debe ser number" }, 400);
+    }
+    if (hint_level !== undefined && typeof hint_level !== "number") {
+      return jsonResponse(request, { error: "hint_level debe ser number" }, 400);
+    }
+    try {
+      const row = await ctx.runAction(api.progress.record, {
+        user_id: user_id.trim(),
+        alias: alias.trim(),
+        status,
+        last_verdict,
+        score,
+        hint_level,
+      });
+      return jsonResponse(request, row);
+    } catch (err) {
+      const message = publicError(err, "Error al guardar progreso");
+      const statusCode = /status debe|alias vacío/i.test(message)
+        ? 400
+        : /no encontrado/i.test(message)
+          ? 404
+          : 502;
+      return jsonResponse(request, { error: message }, statusCode);
+    }
+  }),
+});
+
+http.route({
+  path: "/progress",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const url = new URL(request.url);
+    const user_id = url.searchParams.get("user_id");
+    if (!user_id) {
+      return jsonResponse(request, { error: "Falta user_id" }, 400);
+    }
+    try {
+      const result = await ctx.runAction(api.progress.list, {
+        user_id,
+        alias: url.searchParams.get("alias") ?? undefined,
+      });
+      return jsonResponse(request, result);
+    } catch (err) {
+      const message = publicError(err, "Error al leer progreso");
+      const status = /no encontrado/i.test(message) ? 404 : 502;
+      return jsonResponse(request, { error: message }, status);
+    }
+  }),
+});
+
+http.route({ path: "/progress", method: "OPTIONS", handler: corsPreflight });
+
+http.route({
   path: "/hints",
   method: "GET",
   handler: httpAction(async (ctx, request) => {

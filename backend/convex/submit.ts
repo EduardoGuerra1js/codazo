@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { mappingForAlias } from "./catalog";
 import { createRun, loginOmegaUp, pollVerdict } from "./omegaup";
-import { ensureHintSession, getUserById, saveSubmit } from "./supabase";
+import { ensureHintSession, getUserById, saveSubmit, upsertProgress } from "./supabase";
 
 export const run = action({
   args: {
@@ -41,6 +41,15 @@ export const run = action({
       submit_id = submit.id;
       const session = await ensureHintSession(submit.id, alias, user_id);
       hint_session_id = session.id;
+      const ac = verdict === "AC";
+      await upsertProgress({
+        user_id,
+        alias,
+        status: ac ? "solved" : "in_progress",
+        last_verdict: verdict,
+        score,
+        inc_submit: true,
+      });
     } catch (err) {
       console.error("No se pudo guardar submit/sesión en Postgres", err);
     }

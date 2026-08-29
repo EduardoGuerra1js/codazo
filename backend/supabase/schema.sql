@@ -107,3 +107,27 @@ alter table users enable row level security;
 alter table submits enable row level security;
 alter table hint_sessions enable row level security;
 alter table hint_messages enable row level security;
+
+-- Progreso por alumno y problema (el Front manda started / in_progress / solved)
+create table if not exists progress (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users (id) on delete cascade,
+  alias text not null,
+  status text not null default 'started'
+    constraint progress_status_check
+      check (status in ('started', 'in_progress', 'solved')),
+  last_verdict text,
+  best_score double precision not null default 0,
+  submit_count integer not null default 0,
+  hint_level integer not null default 0
+    constraint progress_hint_level_check
+      check (hint_level >= 0 and hint_level <= 3),
+  updated_at timestamptz not null default now(),
+  unique (user_id, alias)
+);
+
+create index if not exists progress_user_id_idx
+  on progress (user_id, updated_at desc);
+
+alter table progress enable row level security;
+

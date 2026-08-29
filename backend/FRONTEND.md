@@ -11,7 +11,7 @@ Errores: `{ "error": "mensaje" }` + código HTTP.
 
 `status` de un nivel: `locked` | `open` | `done`.
 
-Los ejercicios **no están en Codazo**: se listan y se juzgan en **OmegaUp** (contest `codazo-demo`). El alumno elige un `alias` de `GET /problems` y lo manda en `POST /submit`.
+Los ejercicios **no están en Codazo**: se listan y se juzgan en **OmegaUp** (contest `OMEGAUP_CONTEST_ALIAS`, ahora `codazo-demo2`). El alumno elige un `alias` de `GET /problems` y lo manda en `POST /submit`.
 
 ---
 
@@ -30,6 +30,8 @@ Los ejercicios **no están en Codazo**: se listan y se juzgan en **OmegaUp** (co
 | GET | `/hints?user_id=&hint_session_id=` | un hilo (403 si no es suyo) |
 | GET | `/hints?user_id=&alias=` | chat de un problema |
 | GET | `/report?user_id=` | reporte; `download=1` baja el JSON |
+| POST | `/progress` | el Front manda progreso (`started` / `in_progress` / `solved`) |
+| GET | `/progress?user_id=` | progreso de ese alumno (al volver) |
 
 ---
 
@@ -40,7 +42,9 @@ POST /users  o  POST /login     → guarda id (localStorage)
 GET  /hints?user_id=<id>        → restaura **su** chat (sigue ahí si se salió)
 GET  /problems                  → elige alias; pinta `statement` (markdown)
 POST /submit  { alias, language, source, user_id }
-     → verdict + hint_session_id
+     → también guarda progreso (in_progress o solved)
+POST /progress { user_id, alias, status: "started" }   → al abrir el problema
+GET  /progress?user_id=<id>           → restaura ticks / resuelto
 GET  /hints?user_id=&hint_session_id=
 POST /hints  { hint_session_id, user_id, level: 1|2|3 }
 GET  /report?user_id=&download=1
@@ -62,7 +66,7 @@ Si da 500 genérico de Convex, hay que relanzar `npx convex dev`.
 
 ## `GET /problems`
 
-Lista lo que hay en el **contest de OmegaUp** (`codazo-demo`). Pinta `title` en el menú y **`statement`** (markdown del enunciado) cuando el alumno abre el problema. Al elegir, usa `alias` en `/submit`.
+Lista lo que hay en el **contest/torneo de OmegaUp** (`OMEGAUP_CONTEST_ALIAS` = `codazo-demo2`). No es “Mis problemas”: solo lo que está en ese concurso. Pinta `title` y **`statement`** (markdown). Al elegir, usa `alias` en `/submit`.
 
 Un problema: `GET /problems?alias=<alias>`.
 
@@ -75,7 +79,7 @@ Un problema: `GET /problems?alias=<alias>`.
     "rag_query": "Matriz transpuesta o no transpue",
     "statement": "# Matriz transpuesta...\n\n## Descripción\n...",
     "statement_images": {},
-    "statement_url": "https://omegaup.com/arena/codazo-demo/#problems/Matriz-transpuesta-o-no-transpue"
+    "statement_url": "https://omegaup.com/arena/codazo-demo2/#problems/..."
   }
 ]
 ```
@@ -282,6 +286,59 @@ Archivo: `codazo-reporte-<username>.json` (`Content-Disposition: attachment`).
 ```
 
 **400** sin `user_id`. **404** usuario no existe.
+
+---
+
+## `POST /progress`
+
+El Front avisa que hubo progreso. **No baja** de `solved` a `started`.
+
+**Body**
+
+```json
+{
+  "user_id": "uuid-del-login",
+  "alias": "bubble-sort-median",
+  "status": "started"
+}
+```
+
+`status`:
+
+| Valor | Cuándo mandarlo |
+|--------|------------------|
+| `started` | abrió el problema |
+| `in_progress` | escribió / envió y no es AC (también lo hace `POST /submit`) |
+| `solved` | resolvió (también lo hace `POST /submit` si el veredicto es `AC`) |
+
+Opcional: `last_verdict`, `score` (0–1), `hint_level` (1–3).
+
+**200:** `{ id, user_id, alias, status, last_verdict, best_score, submit_count, hint_level, updated_at }`
+
+---
+
+## `GET /progress?user_id=`
+
+Al volver a entrar: pinta checks según `status` de cada `alias`.
+
+`GET /progress?user_id=<id>&alias=<alias>` filtra uno.
+
+```json
+{
+  "user_id": "uuid",
+  "progress": [
+    {
+      "alias": "bubble-sort-median",
+      "status": "in_progress",
+      "last_verdict": "WA",
+      "best_score": 0,
+      "submit_count": 1,
+      "hint_level": 2,
+      "updated_at": "..."
+    }
+  ]
+}
+```
 
 ---
 

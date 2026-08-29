@@ -24,6 +24,8 @@ Front (Replit, deploy separado)
        GET  /hints?user_id=
        GET  /hints?user_id=&hint_session_id=
        GET  /report?user_id=[&download=1]
+       POST /progress
+       GET  /progress?user_id=
        (fuera del demo) /teacher …
 
 Convex actions (BFF)
@@ -81,7 +83,7 @@ Si esto da 500 genérico de Convex, el isolate HTTP se murió: Ctrl+C a `npx con
 
 ### `GET /problems`
 
-Lista el contest OmegaUp (`OMEGAUP_CONTEST_ALIAS`). Cada item trae **`statement`** (markdown del enunciado, para pintarlo en el Front) y `statement_url` de respaldo. `topic` / `rag_query` salen del catálogo.
+Lista el contest/torneo OmegaUp (`OMEGAUP_CONTEST_ALIAS`, ahora `codazo-demo2`). **No** lista “Mis problemas”, solo el pack del concurso. Cada item trae **`statement`** (markdown) y `statement_url`.
 
 Un problema: `GET /problems?alias=`.
 
@@ -94,7 +96,7 @@ Un problema: `GET /problems?alias=`.
     "rag_query": "Matriz transpuesta o no transpue",
     "statement": "# …markdown del enunciado…",
     "statement_images": {},
-    "statement_url": "https://omegaup.com/arena/codazo-demo/#problems/Matriz-transpuesta-o-no-transpue"
+    "statement_url": "https://omegaup.com/arena/codazo-demo2/#problems/..."
   }
 ]
 ```
@@ -309,6 +311,7 @@ Proyecto: **codazo**. Schema: `backend/supabase/schema.sql` (SQL Editor; idempot
 | `submits` | `alias`, `verdict`, `score`, `user_id?`, `language`, `source` |
 | `hint_sessions` | 1 por submit, `user_id` del alumno, `unlocked_level` 1–3, `ragflow_session_id` (sesión RAGFlow **por hilo**, no global) |
 | `hint_messages` | Historial completo del chat (user + assistant por turno, `meta` con overlay/prompt) |
+| `progress` | Un renglón por `(user_id, alias)`: `started` / `in_progress` / `solved` |
 
 No hay tabla de problemas: los ejercicios son de OmegaUp.
 
@@ -331,7 +334,7 @@ cd backend && npm run env:sync
 | `OMEGAUP_BASE_URL` | `https://omegaup.com` |
 | `OMEGAUP_USER` | Cuenta demo `codazo` |
 | `OMEGAUP_PASS` | Password (en `.env` entre comillas si tiene `@`) |
-| `OMEGAUP_CONTEST_ALIAS` | `codazo-demo` |
+| `OMEGAUP_CONTEST_ALIAS` | Contest/torneo a listar (`codazo-demo2`) |
 | `CLIENT_ORIGIN` | CORS; `*` en local |
 | `RAGFLOW_BASE_URL` | LAN del host de IA (ej. `http://10.0.14.65`) o `http://127.0.0.1` si el compose corre aquí. **No es IP pública de internet.** |
 | `RAGFLOW_API_KEY` | Bearer `ragflow-…` (UI → avatar → API). Cuidado `l`/`I` al copiar. |
@@ -394,7 +397,7 @@ Replit no alcanza localhost ni la LAN `10.x`: hace falta `npx convex login` + de
 ## Qué falta (fuera de este BFF o para el pitch)
 
 - Front **estudiante**: elegir problema de `GET /problems`, IDE, veredicto, tabs `levels`, overlay, descargar `/report`.
-- Más problemas en el contest OmegaUp `codazo-demo` (así salen solos en `/problems`).
+- Más problemas: agrégalos al contest OmegaUp (`OMEGAUP_CONTEST_ALIAS`); al recargar `/problems` ya salen.
 - Dashboard profesor: **no va en el demo**.
 - Deploy Convex cloud si el Front no está en esta LAN.
 

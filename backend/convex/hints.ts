@@ -18,6 +18,7 @@ import {
   setHintSessionRagflowId,
   setUnlockedLevel,
   toPublicUser,
+  upsertProgress,
   type HintSessionRow,
   type SubmitRow,
 } from "./supabase";
@@ -169,6 +170,13 @@ export const ask = action({
       unlocked = unlocked + 1;
       await setUnlockedLevel(session.id, unlocked);
     }
+
+    await upsertProgress({
+      user_id,
+      alias: submit.alias,
+      status: "in_progress",
+      hint_level: level,
+    });
 
     const messages = await listHintMessages(session.id);
     return {

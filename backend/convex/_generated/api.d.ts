@@ -15,6 +15,7 @@ import type * as levels from "../levels.js";
 import type * as omegaup from "../omegaup.js";
 import type * as password from "../password.js";
 import type * as problems from "../problems.js";
+import type * as progress from "../progress.js";
 import type * as ragflow from "../ragflow.js";
 import type * as submit from "../submit.js";
 import type * as supabase from "../supabase.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   omegaup: typeof omegaup;
   password: typeof password;
   problems: typeof problems;
+  progress: typeof progress;
   ragflow: typeof ragflow;
   submit: typeof submit;
   supabase: typeof supabase;
