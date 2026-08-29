@@ -1,6 +1,6 @@
 # Codazo Backend — contexto (29 ago 2026)
 
-Handoff del rol **Backend**. Alcance: cliente OmegaUp, BFF Convex (HTTP), Postgres en Supabase, auth Codazo (`student` / `teacher`), consumo de RAGFlow y candado 1→2→3, dashboard del profesor.
+Handoff del rol **Backend**. Alcance: cliente OmegaUp, BFF Convex (HTTP), Postgres en Supabase, auth Codazo (`student` / `teacher`), consumo de RAGFlow y candado 1→2→3, dashboard del profesor, reportes de niveles (clase y alumno, con descarga JSON).
 
 **No** es dueño de: stack Docker en `ai/` (no se modifica), prompts del assistant, Front (Replit). `ai/` es un servidor RAGFlow; el BFF solo lo llama por HTTP.
 
@@ -22,6 +22,8 @@ Front (Replit, deploy separado)
        GET  /hints?hint_session_id=
        GET  /hints?user_id=
        GET  /teacher?teacher_id=
+       GET  /teacher/report?teacher_id=[&download=1]
+       GET  /report?user_id=[&download=1]
        GET  /teacher/student?teacher_id=&student_id=
 
 Convex actions (BFF)
@@ -50,7 +52,8 @@ backend/
     submit.ts           # action submit.run
     problems.ts         # action problems.list
     users.ts            # users.create, users.login (role student|teacher)
-    teacher.ts          # dashboard del contest + ficha de alumno
+    teacher.ts          # dashboard, ficha de alumno, reporte de clase
+    levels.ts           # ids 1–3 (Diagnóstico / Guía / Solución) + merge para reportes
     catalog.ts          # espejo de ai/ragflow/omegaup/problems.json + next_problem
     ragflow.ts          # cliente RAGFlow (chat + retrieval)
     hints.ts            # candado 1→2→3
@@ -62,6 +65,8 @@ backend/
 ```
 
 ## Contrato HTTP (Front)
+
+Detalle de rutas, bodies y descargas: **`FRONTEND.md`** (este archivo es el handoff de backend).
 
 Base local: `http://127.0.0.1:3211`. CORS abierto (`CLIENT_ORIGIN` o `*`).
 No hay JWT: el Front guarda el `id` del login y lo manda como `user_id` / `teacher_id`.
@@ -146,8 +151,9 @@ Body: `{ "hint_session_id", "level": 1|2|3, "question"? }`
 Pedir un nivel por encima del desbloqueado → 400 `Candado: primero completa el nivel N` (rápido; no llama a RAGFlow).
 El LLM sí puede tardar 15–60 s: usar `curl -m 180`.
 
-Respuesta: `{ answer, positions, chunks, unlocked_level, topic, rag_query }`.
+Respuesta: `{ answer, positions, chunks, unlocked_level, topic, rag_query, levels }`.
 `positions` = `[page, left, right, top, bottom]` para el overlay.
+`levels` = los tres tabs (mismo shape que `GET /hints`) para refrescar la UI sin otro GET.
 
 El BFF manda a RAGFlow `{ question, verdict, code, rag_query, topic, level }`. RAGFlow busca **en el PDF indexado**, no en el enunciado de OmegaUp. Si el libro no cubre el tema, la pista lo dice (el BFF igual está bien conectado).
 
@@ -157,7 +163,7 @@ Historial + **`levels`** (1, 2, 3) para el Front. Cada nivel tiene `id`, `title`
 
 También: `GET /hints?user_id=` → `{ user_id, sessions: [{ hint_session_id, alias, unlocked_level, levels }] }`.
 
-El Front pinta `levels` por `id` (tabs Diagnóstico / Guía / Solución). `messages` plano se mantiene por compatibilidad.
+El Front pinta **`levels`** por `id` (tabs Diagnóstico / Guía / Solución). El array plano `messages` es duplicado; no hace falta para la UI.
 
 Este BFF **sí escribe** los mensajes al pedir pista.
 
@@ -197,6 +203,64 @@ Este BFF **sí escribe** los mensajes al pedir pista.
 ```
 
 `next_problem.reason`: `recuperar` (último envío no AC → mismo tema) o `siguiente` (ya hay AC → siguiente del pack).
+
+### `GET /teacher/report?teacher_id=` — reporte de niveles (Front)
+
+JSON para gráfica/tabla de clase. Sin textos de pista.
+
+```json
+{
+  "contest": "codazo-demo",
+  "student_count": 2,
+  "levels": [
+    { "id": 1, "title": "Diagnóstico", "done": 1, "open": 0, "locked": 1, "total": 2 },
+    { "id": 2, "title": "Guía", "done": 1, "open": 0, "locked": 1, "total": 2 },
+    { "id": 3, "title": "Solución", "done": 1, "open": 0, "locked": 1, "total": 2 }
+  ],
+  "students": [
+    {
+      "id": "uuid",
+      "username": "ana",
+      "display_name": "Ana",
+      "levels": [
+        { "id": 1, "title": "Diagnóstico", "status": "done", "unlocked": true, "answered": true },
+        { "id": 2, "title": "Guía", "status": "done", "unlocked": true, "answered": true },
+        { "id": 3, "title": "Solución", "status": "done", "unlocked": true, "answered": true }
+      ]
+    }
+  ]
+}
+```
+
+`status`: `done` (pidió y hay respuesta), `open` (desbloqueado, aún no pide), `locked` (candado).
+
+| Quién | Ruta | Archivo si `download=1` |
+|-------|------|-------------------------|
+| Profesor (clase) | `GET /teacher/report?teacher_id=` | `codazo-reporte-clase.json` |
+| Estudiante (o ficha de un alumno) | `GET /report?user_id=` | `codazo-reporte-<username>.json` |
+
+`download=1` manda `Content-Disposition: attachment` para que el browser / el botón del Front bajen el archivo. Sin ese flag, el JSON se ve en pantalla (misma forma).
+
+### `GET /report?user_id=` — reporte del alumno (vista estudiante)
+
+Botón Descargar: `GET /report?user_id=<id_del_login>&download=1`.
+
+```json
+{
+  "user": { "id": "uuid", "username": "ana", "display_name": "Ana", "role": "student" },
+  "levels": [
+    { "id": 1, "title": "Diagnóstico", "status": "done", "unlocked": true, "answered": true }
+  ],
+  "sessions": [
+    {
+      "hint_session_id": "uuid",
+      "alias": "Matriz-transpuesta-o-no-transpue",
+      "unlocked_level": 3,
+      "levels": [{ "id": 1, "status": "done" }]
+    }
+  ]
+}
+```
 
 ### `GET /teacher/student?teacher_id=&student_id=`
 
@@ -302,8 +366,9 @@ Replit no alcanza localhost ni la LAN `10.x`: hace falta `npx convex login` + de
 - `/users` + `/login` (`ana`, `profe`)
 - `/submit` `print(0)` → **WA**, `score: 0`, filas en Postgres
 - `/hints` 1 → 2 → 3 con RAGFlow; candado al pedir 3 antes del 2
-- `/teacher` y `/teacher/student` con el id del profe
-- Contenido del libro ≠ matrices (capítulo de triangulares / WA). Es material de IA, no un fallo del BFF.
+- `/teacher`, `/teacher/student`, `/teacher/report` (clase)
+- `/report?user_id=` y `download=1` (JSON del alumno, `codazo-reporte-ana.json`)
+- Libro en RAGFlow: Tomo I Morales (~2415 chunks). Hay matrices (escuadras), **no** la palabra «transpuesta»; las pistas viejas de Ana son de antes del PDF grande.
 
 ## Decisiones
 
@@ -315,7 +380,7 @@ Replit no alcanza localhost ni la LAN `10.x`: hace falta `npx convex login` + de
 
 ## Qué falta (fuera de este BFF o para el pitch)
 
-- Front Editor + Dashboard pintando estas rutas.
+- Front Editor + Dashboard (tabs de `levels`, botón Descargar a `/report?user_id=&download=1`).
 - Más problemas en `codazo-demo` alineados al PDF (o al revés: indexar el tema de matrices).
 - Deploy Convex cloud si el Front no está en esta LAN.
 - JWT (hoy el `id` viaja en claro).
@@ -342,11 +407,20 @@ curl -sS -m 180 -X POST http://127.0.0.1:3211/hints \
   -H 'Content-Type: application/json' \
   -d '{"hint_session_id":"<uuid>","level":1}'
 
+curl -sS "http://127.0.0.1:3211/hints?hint_session_id=<uuid>"
+curl -sS "http://127.0.0.1:3211/hints?user_id=<uuid_alumno>"
+
 # profesor
 curl -sS -X POST http://127.0.0.1:3211/users \
   -H 'Content-Type: application/json' \
   -d '{"username":"profe","password":"secreto123","display_name":"Profe","role":"teacher"}'
 
 curl -sS "http://127.0.0.1:3211/teacher?teacher_id=<uuid_profe>"
+curl -sS "http://127.0.0.1:3211/teacher/report?teacher_id=<uuid_profe>"
+curl -sS "http://127.0.0.1:3211/teacher/report?teacher_id=<uuid_profe>&download=1" -o clase.json
 curl -sS "http://127.0.0.1:3211/teacher/student?teacher_id=<uuid_profe>&student_id=<uuid_alumno>"
+
+# reporte alumno (vista estudiante)
+curl -sS "http://127.0.0.1:3211/report?user_id=<uuid_alumno>"
+curl -sS "http://127.0.0.1:3211/report?user_id=<uuid_alumno>&download=1" -o ana.json
 ```

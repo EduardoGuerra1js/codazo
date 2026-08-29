@@ -376,3 +376,14 @@ export async function listHintSessionsBySubmitIds(
     { url, key, method: "GET" },
   );
 }
+
+/** Solo session_id, level, role — para reportes (sin texto). */
+export async function listHintMessageMeta(): Promise<
+  Array<{ session_id: string; level: number; role: string }>
+> {
+  const { url, key } = config();
+  return rest(
+    "hint_messages?select=session_id,level,role&order=created_at.asc",
+    { url, key, method: "GET" },
+  );
+}

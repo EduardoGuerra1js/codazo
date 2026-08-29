@@ -4,6 +4,7 @@ import { mappingForAlias, recommendNextProblem } from "./catalog";
 import { listContestProblems, loginOmegaUp } from "./omegaup";
 import {
   getUserById,
+  listHintMessageMeta,
   listHintSessions,
   listStudents,
   listSubmitSummaries,
@@ -11,6 +12,7 @@ import {
   type PublicUser,
   type SubmitSummary,
 } from "./supabase";
+import { LEVEL_META, mergeLevels, type LevelStatus } from "./levels";
 
 async function requireTeacher(teacherId: string) {
   const user = await getUserById(teacherId);
@@ -160,6 +162,58 @@ export const student = action({
         unlocked_level: h.unlocked_level,
         created_at: h.created_at,
       })),
+    };
+  },
+});
+
+/** JSON de clase: conteo por nivel 1–3 + estado de cada alumno (para el reporte del Front). */
+export const report = action({
+  args: { teacher_id: v.string() },
+  handler: async (_ctx, { teacher_id }) => {
+    await requireTeacher(teacher_id);
+    const contestAlias = process.env.OMEGAUP_CONTEST_ALIAS ?? "";
+    const [students, submits, sessions, msgMeta] = await Promise.all([
+      listStudents(),
+      listSubmitSummaries(),
+      listHintSessions(),
+      listHintMessageMeta(),
+    ]);
+
+    const people = students.map((student) => {
+      const mine = submits.filter((s) => s.user_id === student.id);
+      const submitIds = new Set(mine.map((s) => s.id));
+      const mySessions = sessions.filter((h) => submitIds.has(h.submit_id));
+      const sessionPayload = mySessions.map((h) => ({
+        unlocked_level: h.unlocked_level,
+        messages: msgMeta.filter((m) => m.session_id === h.id),
+      }));
+      return {
+        id: student.id,
+        username: student.username,
+        display_name: student.display_name,
+        levels: mergeLevels(sessionPayload),
+      };
+    });
+
+    const byLevel = LEVEL_META.map(({ id, title }) => {
+      const counts = { done: 0, open: 0, locked: 0 };
+      for (const p of people) {
+        const st = p.levels.find((l) => l.id === id)?.status ?? "locked";
+        counts[st] += 1;
+      }
+      return {
+        id,
+        title,
+        ...counts,
+        total: people.length,
+      };
+    });
+
+    return {
+      contest: contestAlias,
+      student_count: people.length,
+      levels: byLevel,
+      students: people,
     };
   },
 });

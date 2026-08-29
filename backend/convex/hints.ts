@@ -10,49 +10,16 @@ import {
 import {
   getHintSession,
   getSubmit,
+  getUserById,
   insertHintMessage,
   listHintMessages,
   listHintSessionsBySubmitIds,
   listSubmitsByUser,
   setHintSessionRagflowId,
   setUnlockedLevel,
+  toPublicUser,
 } from "./supabase";
-
-const LEVEL_INTRO: Record<number, string> = {
-  1: "Diagnóstico: qué se rompió con este veredicto. No expliques cómo arreglarlo ni des código.",
-  2: "Guía socrática desde el libro. Una pregunta. Nunca el código ni la solución.",
-  3: "Solución explicada del método del libro, con pinpoint. No dumps de código.",
-};
-
-const LEVEL_META: Array<{ id: 1 | 2 | 3; title: string }> = [
-  { id: 1, title: "Diagnóstico" },
-  { id: 2, title: "Guía" },
-  { id: 3, title: "Solución" },
-];
-
-type LevelStatus = "locked" | "open" | "done";
-
-function levelsForFront(
-  unlockedLevel: number,
-  messages: Array<{ level: number; role: string }>,
-) {
-  return LEVEL_META.map(({ id, title }) => {
-    const ofLevel = messages.filter((m) => m.level === id);
-    const answered = ofLevel.some((m) => m.role === "assistant");
-    let status: LevelStatus = "locked";
-    if (id <= unlockedLevel) {
-      status = answered ? "done" : "open";
-    }
-    return {
-      id,
-      title,
-      status,
-      unlocked: id <= unlockedLevel,
-      answered,
-      messages: ofLevel,
-    };
-  });
-}
+import { LEVEL_INTRO, levelsForFront, mergeLevels } from "./levels";
 
 function questionForLevel(
   level: number,
@@ -189,5 +156,44 @@ export const listByUser = action({
       });
     }
     return { user_id, sessions: out };
+  },
+});
+
+/** Reporte descargable del alumno (vista estudiante o ficha del profe). */
+export const reportForUser = action({
+  args: { user_id: v.string() },
+  handler: async (_ctx, { user_id }) => {
+    const row = await getUserById(user_id);
+    if (!row) {
+      throw new Error("alumno no encontrado");
+    }
+    const submits = await listSubmitsByUser(user_id);
+    const sessions = await listHintSessionsBySubmitIds(submits.map((s) => s.id));
+    const sessionPayload = [];
+    const sessionViews = [];
+    for (const session of sessions) {
+      const messages = await listHintMessages(session.id);
+      const compact = levelsForFront(
+        session.unlocked_level,
+        messages,
+        false,
+      );
+      sessionPayload.push({
+        unlocked_level: session.unlocked_level,
+        messages,
+      });
+      sessionViews.push({
+        hint_session_id: session.id,
+        submit_id: session.submit_id,
+        alias: session.alias,
+        unlocked_level: session.unlocked_level,
+        levels: compact,
+      });
+    }
+    return {
+      user: toPublicUser(row),
+      levels: mergeLevels(sessionPayload),
+      sessions: sessionViews,
+    };
   },
 });

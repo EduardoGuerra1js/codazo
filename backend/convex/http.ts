@@ -21,10 +21,29 @@ function jsonResponse(
   request: Request,
   body: unknown,
   status = 200,
+  extra?: Record<string, string>,
 ): Response {
   const headers = corsHeaders(request);
   headers.set("Content-Type", "application/json");
-  return new Response(JSON.stringify(body), { status, headers });
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      headers.set(k, v);
+    }
+  }
+  const pretty = extra?.["Content-Disposition"]?.includes("attachment");
+  const payload = pretty ? JSON.stringify(body, null, 2) : JSON.stringify(body);
+  return new Response(payload, { status, headers });
+}
+
+function downloadHeaders(filename: string): Record<string, string> {
+  return {
+    "Content-Disposition": `attachment; filename="${filename}"`,
+  };
+}
+
+function downloadName(username: string): string {
+  const safe = username.replace(/[^a-z0-9_-]/gi, "_") || "alumno";
+  return `codazo-reporte-${safe}.json`;
 }
 
 const corsPreflight = httpAction(async (_, request) => {
@@ -208,6 +227,37 @@ http.route({
 http.route({ path: "/teacher", method: "OPTIONS", handler: corsPreflight });
 
 http.route({
+  path: "/teacher/report",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const teacher_id = new URL(request.url).searchParams.get("teacher_id");
+    if (!teacher_id) {
+      return jsonResponse(request, { error: "Falta teacher_id" }, 400);
+    }
+    try {
+      const result = await ctx.runAction(api.teacher.report, { teacher_id });
+      const url = new URL(request.url);
+      const extra =
+        url.searchParams.get("download") === "1"
+          ? downloadHeaders("codazo-reporte-clase.json")
+          : undefined;
+      return jsonResponse(request, result, 200, extra);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Error al cargar reporte";
+      const status = /no autorizado/i.test(message) ? 403 : 502;
+      return jsonResponse(request, { error: message }, status);
+    }
+  }),
+});
+
+http.route({
+  path: "/teacher/report",
+  method: "OPTIONS",
+  handler: corsPreflight,
+});
+
+http.route({
   path: "/teacher/student",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
@@ -291,6 +341,33 @@ http.route({
 });
 
 http.route({ path: "/hints", method: "OPTIONS", handler: corsPreflight });
+
+http.route({
+  path: "/report",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const url = new URL(request.url);
+    const user_id = url.searchParams.get("user_id");
+    if (!user_id) {
+      return jsonResponse(request, { error: "Falta user_id" }, 400);
+    }
+    try {
+      const result = await ctx.runAction(api.hints.reportForUser, { user_id });
+      const extra =
+        url.searchParams.get("download") === "1"
+          ? downloadHeaders(downloadName(result.user.username))
+          : undefined;
+      return jsonResponse(request, result, 200, extra);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Error al generar reporte";
+      const status = /no encontrado/i.test(message) ? 404 : 502;
+      return jsonResponse(request, { error: message }, status);
+    }
+  }),
+});
+
+http.route({ path: "/report", method: "OPTIONS", handler: corsPreflight });
 
 http.route({
   path: "/hints",

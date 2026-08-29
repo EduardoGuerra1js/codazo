@@ -11,6 +11,7 @@
 import type * as catalog from "../catalog.js";
 import type * as hints from "../hints.js";
 import type * as http from "../http.js";
+import type * as levels from "../levels.js";
 import type * as omegaup from "../omegaup.js";
 import type * as password from "../password.js";
 import type * as problems from "../problems.js";
@@ -30,6 +31,7 @@ declare const fullApi: ApiFromModules<{
   catalog: typeof catalog;
   hints: typeof hints;
   http: typeof http;
+  levels: typeof levels;
   omegaup: typeof omegaup;
   password: typeof password;
   problems: typeof problems;
