@@ -12,6 +12,8 @@ import {
   getSubmit,
   insertHintMessage,
   listHintMessages,
+  listHintSessionsBySubmitIds,
+  listSubmitsByUser,
   setHintSessionRagflowId,
   setUnlockedLevel,
 } from "./supabase";
@@ -22,6 +24,36 @@ const LEVEL_INTRO: Record<number, string> = {
   3: "Solución explicada del método del libro, con pinpoint. No dumps de código.",
 };
 
+const LEVEL_META: Array<{ id: 1 | 2 | 3; title: string }> = [
+  { id: 1, title: "Diagnóstico" },
+  { id: 2, title: "Guía" },
+  { id: 3, title: "Solución" },
+];
+
+type LevelStatus = "locked" | "open" | "done";
+
+function levelsForFront(
+  unlockedLevel: number,
+  messages: Array<{ level: number; role: string }>,
+) {
+  return LEVEL_META.map(({ id, title }) => {
+    const ofLevel = messages.filter((m) => m.level === id);
+    const answered = ofLevel.some((m) => m.role === "assistant");
+    let status: LevelStatus = "locked";
+    if (id <= unlockedLevel) {
+      status = answered ? "done" : "open";
+    }
+    return {
+      id,
+      title,
+      status,
+      unlocked: id <= unlockedLevel,
+      answered,
+      messages: ofLevel,
+    };
+  });
+}
+
 function questionForLevel(
   level: number,
   verdict: string,
@@ -29,7 +61,9 @@ function questionForLevel(
   userQuestion?: string,
 ): string {
   const intro = LEVEL_INTRO[level] ?? LEVEL_INTRO[1];
-  const extra = userQuestion?.trim() ? `\nPregunta del alumno: ${userQuestion.trim()}` : "";
+  const extra = userQuestion?.trim()
+    ? `\nPregunta del alumno: ${userQuestion.trim()}`
+    : "";
   return `${intro}\nVeredicto: ${verdict}.\nTema de búsqueda: ${ragQuery}.${extra}`;
 }
 
@@ -104,6 +138,7 @@ export const ask = action({
       await setUnlockedLevel(session.id, unlocked);
     }
 
+    const messages = await listHintMessages(session.id);
     return {
       hint_session_id: session.id,
       level,
@@ -113,6 +148,7 @@ export const ask = action({
       chunks: chat.chunks,
       topic: mapping.topic,
       rag_query: mapping.rag_query,
+      levels: levelsForFront(unlocked, messages),
     };
   },
 });
@@ -130,6 +166,28 @@ export const history = action({
       alias: session.alias,
       unlocked_level: session.unlocked_level,
       messages,
+      levels: levelsForFront(session.unlocked_level, messages),
     };
+  },
+});
+
+/** Todas las sesiones de un alumno, con niveles 1–3 para el Front. */
+export const listByUser = action({
+  args: { user_id: v.string() },
+  handler: async (_ctx, { user_id }) => {
+    const submits = await listSubmitsByUser(user_id);
+    const sessions = await listHintSessionsBySubmitIds(submits.map((s) => s.id));
+    const out = [];
+    for (const session of sessions) {
+      const messages = await listHintMessages(session.id);
+      out.push({
+        hint_session_id: session.id,
+        submit_id: session.submit_id,
+        alias: session.alias,
+        unlocked_level: session.unlocked_level,
+        levels: levelsForFront(session.unlocked_level, messages),
+      });
+    }
+    return { user_id, sessions: out };
   },
 });

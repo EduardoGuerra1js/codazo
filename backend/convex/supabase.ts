@@ -352,3 +352,27 @@ export async function listHintSessions(): Promise<HintSessionRow[]> {
     { url, key, method: "GET" },
   );
 }
+
+export async function listSubmitsByUser(
+  userId: string,
+): Promise<SubmitSummary[]> {
+  const { url, key } = config();
+  return rest<SubmitSummary[]>(
+    `submits?user_id=eq.${encodeURIComponent(userId)}&select=id,user_id,alias,verdict,score,language,created_at&order=created_at.desc`,
+    { url, key, method: "GET" },
+  );
+}
+
+export async function listHintSessionsBySubmitIds(
+  submitIds: string[],
+): Promise<HintSessionRow[]> {
+  if (submitIds.length === 0) {
+    return [];
+  }
+  const { url, key } = config();
+  const inList = submitIds.join(",");
+  return rest<HintSessionRow[]>(
+    `hint_sessions?submit_id=in.(${inList})&select=id,submit_id,alias,unlocked_level,created_at&order=created_at.desc`,
+    { url, key, method: "GET" },
+  );
+}

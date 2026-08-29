@@ -296,17 +296,25 @@ http.route({
   path: "/hints",
   method: "GET",
   handler: httpAction(async (ctx, request) => {
-    const hint_session_id = new URL(request.url).searchParams.get(
-      "hint_session_id",
-    );
-    if (!hint_session_id) {
-      return jsonResponse(request, { error: "Falta hint_session_id" }, 400);
-    }
+    const url = new URL(request.url);
+    const hint_session_id = url.searchParams.get("hint_session_id");
+    const user_id = url.searchParams.get("user_id");
     try {
-      const result = await ctx.runAction(api.hints.history, {
-        hint_session_id,
-      });
-      return jsonResponse(request, result);
+      if (hint_session_id) {
+        const result = await ctx.runAction(api.hints.history, {
+          hint_session_id,
+        });
+        return jsonResponse(request, result);
+      }
+      if (user_id) {
+        const result = await ctx.runAction(api.hints.listByUser, { user_id });
+        return jsonResponse(request, result);
+      }
+      return jsonResponse(
+        request,
+        { error: "Falta hint_session_id o user_id" },
+        400,
+      );
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Error al leer pistas";

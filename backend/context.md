@@ -20,6 +20,7 @@ Front (Replit, deploy separado)
        POST /submit
        POST /hints
        GET  /hints?hint_session_id=
+       GET  /hints?user_id=
        GET  /teacher?teacher_id=
        GET  /teacher/student?teacher_id=&student_id=
 
@@ -152,7 +153,13 @@ El BFF manda a RAGFlow `{ question, verdict, code, rag_query, topic, level }`. R
 
 ### `GET /hints?hint_session_id=`
 
-Historial de `hint_messages` + `unlocked_level`. Este BFF **sí escribe** los mensajes al pedir pista.
+Historial + **`levels`** (1, 2, 3) para el Front. Cada nivel tiene `id`, `title`, `status` (`locked` | `open` | `done`), `unlocked`, `answered`, `messages`.
+
+También: `GET /hints?user_id=` → `{ user_id, sessions: [{ hint_session_id, alias, unlocked_level, levels }] }`.
+
+El Front pinta `levels` por `id` (tabs Diagnóstico / Guía / Solución). `messages` plano se mantiene por compatibilidad.
+
+Este BFF **sí escribe** los mensajes al pedir pista.
 
 ### `GET /teacher?teacher_id=` — dashboard
 
@@ -286,7 +293,7 @@ Replit no alcanza localhost ni la LAN `10.x`: hace falta `npx convex login` + de
 | Submit WA | `c039c990-b497-40e0-bf56-9f228a44ff59` |
 | Hint session (nivel 3) | `2168bff6-747d-4302-aaec-f8e7a48a715d` |
 | RAGFlow chat | `0f94b7c6a3c411f1aebf3f8abd2671db` (`informatics-coach`) |
-| RAGFlow dataset | `6b8ec8eea38f11f186326f6535cf00f6` (`informatics`, 70 chunks) |
+| RAGFlow dataset | `6b8ec8eea38f11f186326f6535cf00f6` (`informatics` / `informatics_book.pdf`, ~2415 chunks, Tomo I Morales) |
 
 ## Verificado end-to-end (29 ago)
 
