@@ -1,6 +1,9 @@
 import { FALLBACK_PROBLEMS } from './catalog'
 
-export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:3211'
+// El slash final rompe todas las rutas: Convex responde 404 ante `//health`.
+export const API_BASE = (
+  (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:3211'
+).replace(/\/+$/, '')
 
 export class ApiError extends Error {
   status: number
