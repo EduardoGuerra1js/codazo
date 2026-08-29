@@ -46,6 +46,13 @@ function downloadName(username: string): string {
   return `codazo-reporte-${safe}.json`;
 }
 
+function publicError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  return (
+    raw.split("\n")[0].replace(/^Uncaught Error:\s*/i, "").trim() || fallback
+  );
+}
+
 const corsPreflight = httpAction(async (_, request) => {
   return new Response(null, { status: 204, headers: corsHeaders(request) });
 });
@@ -78,8 +85,12 @@ http.route({
         400,
       );
     }
-    if (user_id !== undefined && typeof user_id !== "string") {
-      return jsonResponse(request, { error: "user_id debe ser string" }, 400);
+    if (typeof user_id !== "string" || !user_id.trim()) {
+      return jsonResponse(
+        request,
+        { error: "Se requiere user_id (id del login)" },
+        400,
+      );
     }
 
     try {
@@ -87,14 +98,16 @@ http.route({
         alias,
         language,
         source,
-        user_id,
+        user_id: user_id.trim(),
       });
       return jsonResponse(request, result);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Error al enviar";
+      const message = publicError(err, "Error al enviar");
       const status = /problemNotFound|problem not found/i.test(message)
         ? 400
-        : 502;
+        : /no encontrado/i.test(message)
+          ? 404
+          : 502;
       return jsonResponse(request, { error: message }, status);
     }
   }),
@@ -111,7 +124,7 @@ http.route({
       return jsonResponse(request, problems);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al listar problemas";
+        publicError(err, "Error al listar problemas");
       return jsonResponse(request, { error: message }, 502);
     }
   }),
@@ -162,7 +175,7 @@ http.route({
       return jsonResponse(request, user, 201);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al crear usuario";
+        publicError(err, "Error al crear usuario");
       const status =
         /vacío|al menos|solo admite|ya existe/i.test(message) ? 400 : 502;
       return jsonResponse(request, { error: message }, status);
@@ -195,7 +208,7 @@ http.route({
       return jsonResponse(request, user);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al iniciar sesión";
+        publicError(err, "Error al iniciar sesión");
       const status = /credenciales inválidas/i.test(message) ? 401 : 502;
       return jsonResponse(request, { error: message }, status);
     }
@@ -217,7 +230,7 @@ http.route({
       return jsonResponse(request, result);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al cargar dashboard";
+        publicError(err, "Error al cargar dashboard");
       const status = /no autorizado/i.test(message) ? 403 : 502;
       return jsonResponse(request, { error: message }, status);
     }
@@ -244,7 +257,7 @@ http.route({
       return jsonResponse(request, result, 200, extra);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al cargar reporte";
+        publicError(err, "Error al cargar reporte");
       const status = /no autorizado/i.test(message) ? 403 : 502;
       return jsonResponse(request, { error: message }, status);
     }
@@ -279,7 +292,7 @@ http.route({
       return jsonResponse(request, result);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al cargar alumno";
+        publicError(err, "Error al cargar alumno");
       const status = /no autorizado/i.test(message)
         ? 403
         : /no encontrado/i.test(message)
@@ -302,6 +315,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     let payload: {
       hint_session_id?: unknown;
+      user_id?: unknown;
       level?: unknown;
       question?: unknown;
     };
@@ -310,7 +324,7 @@ http.route({
     } catch {
       return jsonResponse(request, { error: "JSON inválido" }, 400);
     }
-    const { hint_session_id, level, question } = payload;
+    const { hint_session_id, user_id, level, question } = payload;
     const levelNum =
       typeof level === "number" ? level : Number(level);
     if (typeof hint_session_id !== "string" || !Number.isInteger(levelNum)) {
@@ -320,21 +334,33 @@ http.route({
         400,
       );
     }
+    if (typeof user_id !== "string" || !user_id.trim()) {
+      return jsonResponse(
+        request,
+        { error: "Se requiere user_id (id del login)" },
+        400,
+      );
+    }
     if (question !== undefined && typeof question !== "string") {
       return jsonResponse(request, { error: "question debe ser string" }, 400);
     }
     try {
       const result = await ctx.runAction(api.hints.ask, {
         hint_session_id,
+        user_id: user_id.trim(),
         level: levelNum,
         question,
       });
       return jsonResponse(request, result);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Error al pedir pista";
-      const status = /Candado|level debe|no encontrada/i.test(message)
+      const message = publicError(err, "Error al pedir pista");
+      const status = /Candado|level debe/i.test(message)
         ? 400
-        : 502;
+        : /no es tuya/i.test(message)
+          ? 403
+          : /no encontrad/i.test(message)
+            ? 404
+            : 502;
       return jsonResponse(request, { error: message }, status);
     }
   }),
@@ -360,7 +386,7 @@ http.route({
       return jsonResponse(request, result, 200, extra);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al generar reporte";
+        publicError(err, "Error al generar reporte");
       const status = /no encontrado/i.test(message) ? 404 : 502;
       return jsonResponse(request, { error: message }, status);
     }
@@ -377,25 +403,29 @@ http.route({
     const hint_session_id = url.searchParams.get("hint_session_id");
     const user_id = url.searchParams.get("user_id");
     try {
+      if (!user_id) {
+        return jsonResponse(request, { error: "Falta user_id" }, 400);
+      }
       if (hint_session_id) {
         const result = await ctx.runAction(api.hints.history, {
           hint_session_id,
+          user_id,
         });
         return jsonResponse(request, result);
       }
-      if (user_id) {
-        const result = await ctx.runAction(api.hints.listByUser, { user_id });
-        return jsonResponse(request, result);
-      }
-      return jsonResponse(
-        request,
-        { error: "Falta hint_session_id o user_id" },
-        400,
-      );
+      const result = await ctx.runAction(api.hints.listByUser, {
+        user_id,
+        alias: url.searchParams.get("alias") ?? undefined,
+      });
+      return jsonResponse(request, result);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Error al leer pistas";
-      const status = /no encontrada/i.test(message) ? 400 : 502;
+        publicError(err, "Error al leer pistas");
+      const status = /no es tuya/i.test(message)
+        ? 403
+        : /no encontrad/i.test(message)
+          ? 404
+          : 502;
       return jsonResponse(request, { error: message }, status);
     }
   }),

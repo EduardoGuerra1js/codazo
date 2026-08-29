@@ -2,18 +2,25 @@ import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { mappingForAlias } from "./catalog";
 import { createRun, loginOmegaUp, pollVerdict } from "./omegaup";
-import { ensureHintSession, saveSubmit } from "./supabase";
+import { ensureHintSession, getUserById, saveSubmit } from "./supabase";
 
 export const run = action({
   args: {
     alias: v.string(),
     language: v.string(),
     source: v.string(),
-    user_id: v.optional(v.string()),
+    user_id: v.string(),
   },
   handler: async (_ctx, { alias, language, source, user_id }) => {
     if (!source.trim()) {
       throw new Error("source vacío");
+    }
+    if (!user_id) {
+      throw new Error("Se requiere user_id (id del login)");
+    }
+    const owner = await getUserById(user_id);
+    if (!owner) {
+      throw new Error("alumno no encontrado");
     }
 
     const token = await loginOmegaUp();
@@ -32,7 +39,7 @@ export const run = action({
         source,
       });
       submit_id = submit.id;
-      const session = await ensureHintSession(submit.id, alias);
+      const session = await ensureHintSession(submit.id, alias, user_id);
       hint_session_id = session.id;
     } catch (err) {
       console.error("No se pudo guardar submit/sesión en Postgres", err);

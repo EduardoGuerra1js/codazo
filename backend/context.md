@@ -1,6 +1,8 @@
 # Codazo Backend — contexto (29 ago 2026)
 
-Handoff del rol **Backend**. Alcance: cliente OmegaUp, BFF Convex (HTTP), Postgres en Supabase, auth Codazo (`student` / `teacher`), consumo de RAGFlow y candado 1→2→3, dashboard del profesor, reportes de niveles (clase y alumno, con descarga JSON).
+**Demo (pitch): solo estudiante.** El dashboard de profesor está en el código pero no se usa en escena.
+
+Handoff del rol **Backend**. Alcance: cliente OmegaUp, BFF Convex (HTTP), Postgres en Supabase, auth de alumnos, consumo de RAGFlow y candado 1→2→3, reporte JSON del alumno.
 
 **No** es dueño de: stack Docker en `ai/` (no se modifica), prompts del assistant, Front (Replit). `ai/` es un servidor RAGFlow; el BFF solo lo llama por HTTP.
 
@@ -18,13 +20,11 @@ Front (Replit, deploy separado)
        POST /users
        POST /login
        POST /submit
-       POST /hints
-       GET  /hints?hint_session_id=
+       POST /hints                  # body incluye user_id
        GET  /hints?user_id=
-       GET  /teacher?teacher_id=
-       GET  /teacher/report?teacher_id=[&download=1]
+       GET  /hints?user_id=&hint_session_id=
        GET  /report?user_id=[&download=1]
-       GET  /teacher/student?teacher_id=&student_id=
+       (fuera del demo) /teacher …
 
 Convex actions (BFF)
   → OmegaUp API  (cuenta demo, contest público)
@@ -118,10 +118,10 @@ Body: `{ "username", "password" }` → mismo objeto público. 401 si falla.
 
 ### `POST /submit`
 
-Body: `{ "alias", "language", "source", "user_id"? }`
+Body: `{ "alias", "language", "source", "user_id" }`
 
 - `language`: `py3` (también `python` / `py` → `py3`).
-- `user_id` opcional (uuid de `/users` o `/login`).
+- `user_id` **obligatorio** (uuid de `/users` o `/login`). Sin él → 400.
 
 Respuesta (demo):
 
@@ -142,7 +142,9 @@ Respuesta (demo):
 
 ### `POST /hints` — pista (candado)
 
-Body: `{ "hint_session_id", "level": 1|2|3, "question"? }`
+Body: `{ "hint_session_id", "user_id", "level": 1|2|3, "question"? }`
+
+El chat es **por alumno**. `user_id` es el `id` del login. Si el `hint_session_id` es de otra persona → 403. No hay un hilo global.
 
 - 1: diagnóstico (sin arreglo).
 - 2: guía socrática. Solo si `unlocked_level >= 2`.
@@ -157,15 +159,17 @@ Respuesta: `{ answer, positions, chunks, unlocked_level, topic, rag_query, level
 
 El BFF manda a RAGFlow `{ question, verdict, code, rag_query, topic, level }`. RAGFlow busca **en el PDF indexado**, no en el enunciado de OmegaUp. Si el libro no cubre el tema, la pista lo dice (el BFF igual está bien conectado).
 
-### `GET /hints?hint_session_id=`
+### `GET /hints?user_id=`
 
-Historial + **`levels`** (1, 2, 3) para el Front. Cada nivel tiene `id`, `title`, `status` (`locked` | `open` | `done`), `unlocked`, `answered`, `messages`.
+**Siempre con `user_id`.** El historial queda en Postgres: al salir y volver, `GET /hints?user_id=` restaura **su** chat (`sessions[].messages`). `latest_hint_session_id` es el hilo más reciente. Opcional `&alias=` para un problema.
 
-También: `GET /hints?user_id=` → `{ user_id, sessions: [{ hint_session_id, alias, unlocked_level, levels }] }`.
+Una sesión: `GET /hints?user_id=<id>&hint_session_id=<id>` — 403 si no es dueño.
 
-El Front pinta **`levels`** por `id` (tabs Diagnóstico / Guía / Solución). El array plano `messages` es duplicado; no hace falta para la UI.
+Historial + **`levels`** y **`messages`** de **ese** hilo. Cada turno se inserta en `hint_messages` al pedir pista.
 
-Este BFF **sí escribe** los mensajes al pedir pista.
+El Front pinta **`messages`** para el hilo y **`levels`** para los tabs. Guarda el `hint_session_id` que devolvió **su** `POST /submit`, no un id de demo compartido.
+
+`GET /report?user_id=` descarga el mismo chat (solo el suyo).
 
 ### `GET /teacher?teacher_id=` — dashboard
 
@@ -256,7 +260,11 @@ Botón Descargar: `GET /report?user_id=<id_del_login>&download=1`.
       "hint_session_id": "uuid",
       "alias": "Matriz-transpuesta-o-no-transpue",
       "unlocked_level": 3,
-      "levels": [{ "id": 1, "status": "done" }]
+      "messages": [
+        { "role": "user", "content": "Diagnóstico", "level": 1 },
+        { "role": "assistant", "content": "...", "level": 1 }
+      ],
+      "levels": [{ "id": 1, "status": "done", "messages": [] }]
     }
   ]
 }
@@ -294,8 +302,8 @@ Proyecto: **codazo**. Schema: `backend/supabase/schema.sql` (SQL Editor; idempot
 |-------|-----|
 | `users` | `username`, `password_hash`, `display_name`, `role` (`student` \| `teacher`) |
 | `submits` | `alias`, `verdict`, `score`, `user_id?`, `language`, `source` |
-| `hint_sessions` | 1 por submit, `unlocked_level` 1–3, `ragflow_session_id` |
-| `hint_messages` | Chat del candado (este BFF inserta user + assistant en `/hints`) |
+| `hint_sessions` | 1 por submit, `user_id` del alumno, `unlocked_level` 1–3, `ragflow_session_id` (sesión RAGFlow **por hilo**, no global) |
+| `hint_messages` | Historial completo del chat (user + assistant por turno, `meta` con overlay/prompt) |
 
 No hay tabla de problemas: los ejercicios son de OmegaUp.
 
@@ -373,17 +381,17 @@ Replit no alcanza localhost ni la LAN `10.x`: hace falta `npx convex login` + de
 ## Decisiones
 
 - Front externo → HTTP, no SDK Convex compartido.
-- Contest **público**; una sola cuenta OmegaUp para el BFF. El profe de Codazo es un `users.role=teacher`, no otra cuenta OmegaUp.
+- Contest **público**; una sola cuenta OmegaUp para el BFF. El alumno elige el `alias` de `GET /problems` (lista del contest).
 - Catálogo en `catalog.ts` (copia de `problems.json`). Listar/juzgar en OmegaUp; RAG es el libro.
 - Un solo call RAGFlow `/chat/completions` + candado en este BFF.
 - Auth de alumnos/profes es de Codazo, no de OmegaUp.
 
 ## Qué falta (fuera de este BFF o para el pitch)
 
-- Front Editor + Dashboard (tabs de `levels`, botón Descargar a `/report?user_id=&download=1`).
-- Más problemas en `codazo-demo` alineados al PDF (o al revés: indexar el tema de matrices).
+- Front **estudiante**: elegir problema de `GET /problems`, IDE, veredicto, tabs `levels`, overlay, descargar `/report`.
+- Más problemas en el contest OmegaUp `codazo-demo` (así salen solos en `/problems`).
+- Dashboard profesor: **no va en el demo**.
 - Deploy Convex cloud si el Front no está en esta LAN.
-- JWT (hoy el `id` viaja en claro).
 
 ## Scripts útiles
 
@@ -405,10 +413,10 @@ curl -sS -X POST http://127.0.0.1:3211/submit \
 # pistas (m 180 en 1/2/3; m 10 basta para probar el candado)
 curl -sS -m 180 -X POST http://127.0.0.1:3211/hints \
   -H 'Content-Type: application/json' \
-  -d '{"hint_session_id":"<uuid>","level":1}'
+  -d '{"hint_session_id":"<uuid>","user_id":"<uuid_alumno>","level":1}'
 
-curl -sS "http://127.0.0.1:3211/hints?hint_session_id=<uuid>"
 curl -sS "http://127.0.0.1:3211/hints?user_id=<uuid_alumno>"
+curl -sS "http://127.0.0.1:3211/hints?user_id=<uuid_alumno>&hint_session_id=<uuid>"
 
 # profesor
 curl -sS -X POST http://127.0.0.1:3211/users \

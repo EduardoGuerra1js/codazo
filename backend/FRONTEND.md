@@ -1,55 +1,48 @@
 # Codazo — rutas HTTP para el Front
 
-Base local: `http://127.0.0.1:3211`  
-CORS: `*` (o `CLIENT_ORIGIN`). Todas las rutas de abajo tienen `OPTIONS`.
+**Demo: solo estudiante.** El apartado de profesor existe en el BFF pero **no va en el pitch**.
 
-No hay JWT. Tras login, guarda `id` y mándalo como `user_id` (alumno) o `teacher_id` (profe).
+Base local: `http://127.0.0.1:3211`  
+CORS: `*` (o `CLIENT_ORIGIN`). Todas las rutas tienen `OPTIONS`.
+
+No hay JWT. Tras `POST /login` o `POST /users`, guarda `id` y mándalo como `user_id`.
 
 Errores: `{ "error": "mensaje" }` + código HTTP.
 
 `status` de un nivel: `locked` | `open` | `done`.
 
----
-
-## Índice
-
-| Método | Ruta | Quién |
-|--------|------|--------|
-| GET | `/health` | todos |
-| GET | `/problems` | alumno / editor |
-| POST | `/users` | registro |
-| POST | `/login` | alumno y profe |
-| POST | `/submit` | alumno |
-| POST | `/hints` | alumno |
-| GET | `/hints?hint_session_id=` | alumno (tabs 1–3) |
-| GET | `/hints?user_id=` | alumno (todas sus sesiones) |
-| GET | `/report?user_id=` | alumno (reporte; `download=1` baja archivo) |
-| GET | `/teacher?teacher_id=` | profe (dashboard) |
-| GET | `/teacher/student?teacher_id=&student_id=` | profe (ficha) |
-| GET | `/teacher/report?teacher_id=` | profe (reporte de clase; `download=1` baja archivo) |
+Los ejercicios **no están en Codazo**: se listan y se juzgan en **OmegaUp** (contest `codazo-demo`). El alumno elige un `alias` de `GET /problems` y lo manda en `POST /submit`.
 
 ---
 
-## Flujos
+## Índice (demo)
 
-**Alumno**
+| Método | Ruta | Para qué |
+|--------|------|----------|
+| GET | `/health` | ¿el BFF está vivo? |
+| GET | `/problems` | **Elegir problema** (lista OmegaUp) |
+| POST | `/users` | registro alumno (`role` student) |
+| POST | `/login` | login |
+| POST | `/submit` | enviar código al juez |
+| POST | `/hints` | pedir nivel 1, 2 o 3 |
+| GET | `/hints?user_id=` | **sus** chats (al volver a entrar) |
+| GET | `/hints?user_id=&hint_session_id=` | un hilo (403 si no es suyo) |
+| GET | `/hints?user_id=&alias=` | chat de un problema |
+| GET | `/report?user_id=` | reporte; `download=1` baja el JSON |
+
+---
+
+## Flujo demo
 
 ```
-POST /users  o  POST /login     → guarda id
-GET  /problems                  → lista del contest
-POST /submit                    → verdict + hint_session_id
-GET  /hints?hint_session_id=    → pinta levels[] (tabs)
-POST /hints  { hint_session_id, level }   → candado 1→2→3
-GET  /report?user_id=&download=1         → Descargar JSON
-```
-
-**Profesor**
-
-```
-POST /users { role: "teacher" }  o  POST /login
-GET  /teacher?teacher_id=
-GET  /teacher/student?teacher_id=&student_id=
-GET  /teacher/report?teacher_id=&download=1
+POST /users  o  POST /login     → guarda id (localStorage)
+GET  /hints?user_id=<id>        → restaura **su** chat (sigue ahí si se salió)
+GET  /problems                  → el alumno elige un alias
+POST /submit  { alias, language, source, user_id }
+     → verdict + hint_session_id
+GET  /hints?user_id=&hint_session_id=
+POST /hints  { hint_session_id, user_id, level: 1|2|3 }
+GET  /report?user_id=&download=1
 ```
 
 ---
@@ -68,7 +61,9 @@ Si da 500 genérico de Convex, hay que relanzar `npx convex dev`.
 
 ## `GET /problems`
 
-Lista problemas del contest OmegaUp.
+Lista lo que hay en el **contest de OmegaUp** (`codazo-demo`). Eso es el menú del alumno: pinta `title`, al elegir usa `alias` en `/submit`. El enunciado se abre en `statement_url` (OmegaUp), no viaja en el body.
+
+Para agregar o quitar problemas del demo: se hace **en OmegaUp** (el contest), no en Codazo. Al recargar `GET /problems` ya salen.
 
 ```json
 [
@@ -82,7 +77,7 @@ Lista problemas del contest OmegaUp.
 ]
 ```
 
-El enunciado se abre en `statement_url` (OmegaUp), no está en este API.
+Si `omegaup.com` está abierto con la cuenta `codazo`, puede salir `loginRequired`.
 
 ---
 
@@ -104,7 +99,7 @@ Registro.
 - `username`: min 3, `a-z` `0-9` `_` `-` (se guarda en minúsculas)
 - `password`: min 6
 - `display_name` opcional
-- `role` opcional: `"student"` (default) o `"teacher"`
+- `role` opcional; en el demo no lo mandes (queda `student`).
 
 **201**
 
@@ -148,7 +143,9 @@ Enviar código al juez (OmegaUp). Puede tardar ~30 s.
 ```
 
 - `language`: `py3` (también `python` / `py`)
-- `user_id` opcional pero necesario para historial / reporte del alumno
+- `user_id` **obligatorio** (el `id` de `/login`). Sin él no hay historial ni chat propio.
+
+Cada submit crea un `hint_session_id` **nuevo**, de ese alumno. No reutilices el de Ana ni un id fijo en el Front.
 
 **200**
 
@@ -165,9 +162,9 @@ Enviar código al juez (OmegaUp). Puede tardar ~30 s.
 }
 ```
 
-`score` es **0–1**. Guarda `hint_session_id` para el chat de pistas.
+`score` es **0–1**. Guarda **ese** `hint_session_id` junto al `user_id` del login para el chat.
 
-**400** alias/problema no encontrado. **502** OmegaUp u otros.
+**400** falta `user_id` / alias no encontrado. **404** alumno no existe. **502** OmegaUp u otros.
 
 ---
 
@@ -180,14 +177,15 @@ Pedir un nivel de pista. Niveles 2 y 3 pueden tardar 15–60 s (LLM).
 ```json
 {
   "hint_session_id": "uuid",
+  "user_id": "uuid-del-login",
   "level": 1,
   "question": "opcional, texto del alumno"
 }
 ```
 
-`level` solo `1` | `2` | `3`.
+`level` solo `1` | `2` | `3`. `user_id` obligatorio: si el hilo es de otro alumno → **403**.
 
-**200:** `answer`, `positions` (`[page, left, right, top, bottom]`), `chunks`, `unlocked_level`, `topic`, `rag_query`, **`levels`** (tabs actualizados).
+**200:** `answer`, `positions`, `chunks`, `unlocked_level`, `topic`, `rag_query`, **`messages`** (hilo de **ese** alumno), **`levels`** (tabs).
 
 **400** candado (`Candado: primero completa el nivel N`) o sesión no encontrada.
 
@@ -195,9 +193,40 @@ Orden: 1 → 2 → 3. No se puede pedir 3 si `unlocked_level` es 2.
 
 ---
 
-## `GET /hints?hint_session_id=`
+## `GET /hints?user_id=`
 
-Tabs de una sesión. Usa **`levels`**, no el array plano `messages`.
+**Obligatorio `user_id`.** El chat vive en Postgres: al cerrar la pestaña o volver a hacer login, **sigue ahí**. El Front no guarda los mensajes; al entrar otra vez llama esto y pinta `sessions[].messages`.
+
+Un usuario nuevo → `sessions: []`. Nunca ve el hilo de otro alumno.
+
+Opcional: `&alias=` para el chat de un problema. `&hint_session_id=` para un hilo concreto (403 si no es suyo).
+
+Respuesta de listado:
+
+```json
+{
+  "user_id": "uuid",
+  "latest_hint_session_id": "uuid o null",
+  "sessions": [
+    {
+      "hint_session_id": "uuid",
+      "submit_id": "uuid",
+      "alias": "...",
+      "user_id": "uuid",
+      "unlocked_level": 3,
+      "created_at": "...",
+      "messages": [],
+      "levels": []
+    }
+  ]
+}
+```
+
+`sessions` va de la más reciente a la más vieja. `latest_hint_session_id` es la primera (para reabrir el chat al volver).
+
+Sin `user_id` → 400. Si el `hint_session_id` no es de ese `user_id` → 403.
+
+Cada mensaje: `{ id, role, content, created_at, level, meta }`. `role` es `user` | `assistant`. En `meta` del coach van `positions` y `chunks` (overlay).
 
 Cada item de `levels`:
 
@@ -210,19 +239,13 @@ Cada item de `levels`:
 | `answered` | ya hay respuesta del coach |
 | `messages` | `{ id, role, content, created_at, level }` `user` \| `assistant` |
 
-También: `unlocked_level`, `alias`.
-
----
-
-## `GET /hints?user_id=`
-
-Todas las sesiones de un alumno: `{ user_id, sessions: [{ hint_session_id, submit_id, alias, unlocked_level, levels }] }`.
+También: `unlocked_level`, `alias`, `user_id`.
 
 ---
 
 ## `GET /report?user_id=`
 
-Reporte **de esa persona** (vista estudiante). Sin textos del chat.
+Reporte del alumno **con el historial de chat** (para descargar o mostrar). El resumen `levels` de arriba no trae textos; cada `sessions[]` sí: `messages` + `levels[].messages`.
 
 ```json
 {
@@ -236,7 +259,11 @@ Reporte **de esa persona** (vista estudiante). Sin textos del chat.
       "submit_id": "uuid",
       "alias": "...",
       "unlocked_level": 3,
-      "levels": [{ "id": 1, "status": "done", "unlocked": true, "answered": true }]
+      "messages": [
+        { "id": "uuid", "level": 1, "role": "user", "content": "Diagnóstico", "meta": {}, "created_at": "..." },
+        { "id": "uuid", "level": 1, "role": "assistant", "content": "...pista...", "meta": { "positions": [], "chunks": [] }, "created_at": "..." }
+      ],
+      "levels": [{ "id": 1, "status": "done", "unlocked": true, "answered": true, "messages": [] }]
     }
   ]
 }
@@ -253,80 +280,9 @@ Archivo: `codazo-reporte-<username>.json` (`Content-Disposition: attachment`).
 
 ---
 
-## `GET /teacher?teacher_id=`
+## Fuera del demo (profesor)
 
-Dashboard de clase. **403** si ese `id` no tiene `role: teacher`.
-
-```json
-{
-  "contest": { "alias": "codazo-demo", "problem_count": 1 },
-  "totals": { "students": 2, "submits": 3, "accepted": 0 },
-  "problems": [
-    {
-      "alias": "...",
-      "title": "...",
-      "topic": "general",
-      "attempts": 3,
-      "accepted": 0,
-      "wrong": 3,
-      "students_attempted": 2,
-      "students_accepted": 0
-    }
-  ],
-  "students": [
-    {
-      "id": "uuid",
-      "username": "ana",
-      "display_name": "Ana",
-      "submit_count": 1,
-      "accepted_count": 0,
-      "max_hint_level": 3,
-      "last_submit": { "alias": "...", "verdict": "WA", "score": 0, "created_at": "..." },
-      "next_problem": { "alias": "...", "title": "...", "topic": "...", "reason": "recuperar" }
-    }
-  ]
-}
-```
-
-`next_problem.reason`: `recuperar` (último envío no AC) o `siguiente` (ya hay AC).
-
----
-
-## `GET /teacher/student?teacher_id=&student_id=`
-
-Ficha: `student` (igual que una fila del dashboard) + `submits` (sin código) + `hint_sessions`.
-
-**403** no es profe. **404** alumno no encontrado.
-
----
-
-## `GET /teacher/report?teacher_id=`
-
-Reporte **de la clase** (gráfica / tabla). Sin textos de pista.
-
-```json
-{
-  "contest": "codazo-demo",
-  "student_count": 2,
-  "levels": [
-    { "id": 1, "title": "Diagnóstico", "done": 1, "open": 1, "locked": 0, "total": 2 },
-    { "id": 2, "title": "Guía", "done": 1, "open": 0, "locked": 1, "total": 2 },
-    { "id": 3, "title": "Solución", "done": 1, "open": 0, "locked": 1, "total": 2 }
-  ],
-  "students": [
-    {
-      "id": "uuid",
-      "username": "ana",
-      "display_name": "Ana",
-      "levels": [
-        { "id": 1, "title": "Diagnóstico", "status": "done", "unlocked": true, "answered": true }
-      ]
-    }
-  ]
-}
-```
-
-**Descargar:** `GET /teacher/report?teacher_id=<id>&download=1` → `codazo-reporte-clase.json`.
+No usar en el pitch. Siguen en el BFF: `GET /teacher`, `GET /teacher/student`, `GET /teacher/report`.
 
 ---
 
@@ -337,8 +293,8 @@ Reporte **de la clase** (gráfica / tabla). Sin textos de pista.
 | 200 / 201 | OK / usuario creado |
 | 400 | JSON, validación, candado, falta query |
 | 401 | login malo |
-| 403 | no es teacher |
-| 404 | alumno / usuario no encontrado |
+| 403 | ese chat no es de ese `user_id` |
+| 404 | usuario / sesión no encontrado |
 | 502 | OmegaUp, Supabase o RAGFlow |
 
 ---
@@ -348,7 +304,6 @@ Reporte **de la clase** (gráfica / tabla). Sin textos de pista.
 | | |
 |--|--|
 | Ana | `2bc4a7de-2426-4301-933e-67632ce8ea57` |
-| Profe | `786c40b9-b01d-4fea-ae24-7e940f7ebc91` |
 | Hint session | `2168bff6-747d-4302-aaec-f8e7a48a715d` |
 
 Handoff más largo (env, OmegaUp, RAGFlow): `backend/context.md`.

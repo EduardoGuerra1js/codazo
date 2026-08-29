@@ -97,7 +97,14 @@ export type HintSessionRow = {
   alias: string;
   unlocked_level: number;
   ragflow_session_id: string | null;
+  user_id: string | null;
   created_at: string;
+};
+
+export type HintMessageMeta = {
+  prompt?: string;
+  positions?: unknown;
+  chunks?: unknown;
 };
 
 export type HintMessageRow = {
@@ -106,6 +113,7 @@ export type HintMessageRow = {
   level: number;
   role: "user" | "assistant";
   content: string;
+  meta: HintMessageMeta | null;
   created_at: string;
 };
 
@@ -208,6 +216,7 @@ export async function saveSubmit(row: {
 export async function ensureHintSession(
   submitId: string,
   alias: string,
+  userId?: string,
 ): Promise<HintSessionRow> {
   const { url, key } = config();
   const existing = await rest<HintSessionRow[]>(
@@ -218,16 +227,38 @@ export async function ensureHintSession(
     return existing[0];
   }
 
+  const body: Record<string, unknown> = {
+    submit_id: submitId,
+    alias,
+    unlocked_level: 1,
+  };
+  if (userId) {
+    body.user_id = userId;
+  }
+
+  try {
+    return await insertHintSession(url, key, body);
+  } catch (err) {
+    const text = err instanceof Error ? err.message : "";
+    if (!userId || !/user_id|PGRST204/i.test(text)) {
+      throw err;
+    }
+    const { user_id: _userId, ...withoutUser } = body;
+    return insertHintSession(url, key, withoutUser);
+  }
+}
+
+async function insertHintSession(
+  url: string,
+  key: string,
+  body: Record<string, unknown>,
+): Promise<HintSessionRow> {
   const rows = await rest<HintSessionRow[]>("hint_sessions", {
     url,
     key,
     method: "POST",
     headers: { Prefer: "return=representation" },
-    body: JSON.stringify({
-      submit_id: submitId,
-      alias,
-      unlocked_level: 1,
-    }),
+    body: JSON.stringify(body),
   });
   const session = rows[0];
   if (!session) {
@@ -292,14 +323,33 @@ export async function insertHintMessage(row: {
   level: number;
   role: "user" | "assistant";
   content: string;
+  meta?: HintMessageMeta | null;
 }): Promise<HintMessageRow> {
   const { url, key } = config();
+  const payload = { meta: null, ...row };
+  try {
+    return await insertHintMessageRow(url, key, payload);
+  } catch (err) {
+    const text = err instanceof Error ? err.message : "";
+    if (!row.meta || !/meta|PGRST204/i.test(text)) {
+      throw err;
+    }
+    const { meta: _meta, ...withoutMeta } = payload;
+    return insertHintMessageRow(url, key, withoutMeta);
+  }
+}
+
+async function insertHintMessageRow(
+  url: string,
+  key: string,
+  body: Record<string, unknown>,
+): Promise<HintMessageRow> {
   const rows = await rest<HintMessageRow[]>("hint_messages", {
     url,
     key,
     method: "POST",
     headers: { Prefer: "return=representation" },
-    body: JSON.stringify(row),
+    body: JSON.stringify(body),
   });
   const msg = rows[0];
   if (!msg) {
@@ -313,7 +363,7 @@ export async function listHintMessages(
 ): Promise<HintMessageRow[]> {
   const { url, key } = config();
   return rest<HintMessageRow[]>(
-    `hint_messages?session_id=eq.${encodeURIComponent(sessionId)}&select=*&order=created_at.asc`,
+    `hint_messages?session_id=eq.${encodeURIComponent(sessionId)}&select=*&order=created_at.asc&limit=1000`,
     { url, key, method: "GET" },
   );
 }

@@ -70,6 +70,16 @@ create unique index if not exists hint_sessions_submit_id_key
 
 alter table hint_sessions add column if not exists ragflow_session_id text;
 
+-- Chat parametrizado por alumno (no un hilo global)
+alter table hint_sessions add column if not exists user_id uuid references users (id);
+update hint_sessions hs
+set user_id = s.user_id
+from submits s
+where hs.submit_id = s.id and hs.user_id is null;
+
+create index if not exists hint_sessions_user_id_idx
+  on hint_sessions (user_id, created_at desc);
+
 create table if not exists hint_messages (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references hint_sessions (id) on delete cascade,
@@ -80,6 +90,9 @@ create table if not exists hint_messages (
   content text not null,
   created_at timestamptz not null default now()
 );
+
+-- Overlay + prompt interno (historial completo al recargar / descargar)
+alter table hint_messages add column if not exists meta jsonb;
 
 create index if not exists submits_alias_created_at_idx
   on submits (alias, created_at desc);
