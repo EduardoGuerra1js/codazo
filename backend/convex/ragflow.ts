@@ -61,14 +61,14 @@ async function ragFetch(path: string, init?: RequestInit): Promise<unknown> {
   try {
     data = JSON.parse(text) as unknown;
   } catch {
-    throw new Error(`RAGFlow no-JSON (${res.status}): ${text.slice(0, 200)}`);
+    throw new Error(`RAGFlow no respondió JSON (${res.status})`);
   }
   if (!res.ok) {
-    throw new Error(`RAGFlow HTTP ${res.status}: ${text.slice(0, 300)}`);
+    throw new Error(`Error de RAGFlow (HTTP ${res.status})`);
   }
   const rec = data as Record<string, unknown>;
   if (rec.code !== undefined && rec.code !== 0 && rec.code !== 200) {
-    throw new Error(`RAGFlow: ${String(rec.message ?? rec.code)}`);
+    throw new Error(`Error de RAGFlow: ${String(rec.message ?? rec.code)}`);
   }
   return data;
 }
@@ -130,7 +130,7 @@ export async function ensureCoachPrompt(): Promise<void> {
     const data = await ragFetch(`/chats/${encodeURIComponent(chatId)}`);
     const inner = asRecord(asRecord(data).data ?? data);
     const prompt = asRecord(inner.prompt_config ?? inner.prompt);
-    if (prompt.system === COACH_SYSTEM) return;
+    if (prompt.system === COACH_SYSTEM && prompt.empty_response === "") return;
   } catch {
     // GET por id no existe en algunas versiones: igual escribimos el prompt.
   }

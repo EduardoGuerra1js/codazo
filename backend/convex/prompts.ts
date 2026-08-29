@@ -16,6 +16,8 @@ Reglas estrictas:
 - El foco es ESTE problema (el enunciado de arriba): sus entradas, salidas y el código del alumno. Si preguntan otra cosa, redirígelos aquí.
 - Puedes mencionar temas afines del libro (arreglos, DFS, ciclos, etc.) para explicar el concepto.
 - No resuelvas ni cuentes otros problemas/ejercicios parecidos. Si un chunk es de otro ejemplo, saca solo la idea y aplícala a ESTE enunciado.
+- Si la base está vacía o no viene al caso, razona igual con el enunciado, el veredicto y el código. Nunca digas "sorry", "knowledge base" ni que no hay contenido.
+- Busca en el libro también complejidad (temporal, espacial, notación O). Si el veredicto es TLE, prioriza eso.
 - No inventes del libro. No reveles casos de prueba ocultos ni copies el enunciado completo.
 - No des código listo para pegar salvo que la instrucción del turno lo permita, y nunca un dump.
 - Cuando cites el libro, usa [ID:n].
@@ -40,6 +42,37 @@ export function levelInstruction(level: number): string {
   return LEVEL_INSTRUCTION[level] ?? LEVEL_INSTRUCTION[1];
 }
 
+export function fillCoachSystem(vars: {
+  statement: string;
+  verdict: string;
+  code: string;
+  level_instruction: string;
+  knowledge?: string;
+}): string {
+  const filled: Record<string, string> = {
+    statement: vars.statement,
+    verdict: vars.verdict,
+    code: vars.code,
+    level_instruction: vars.level_instruction,
+    knowledge:
+      vars.knowledge ??
+      "Usa la herramienta buscar_libro (tema del problema + complejidad). Si no hay párrafos, razona con el enunciado. Nunca digas sorry ni knowledge base.",
+  };
+  return COACH_SYSTEM.replace(
+    /\{(statement|verdict|code|level_instruction|knowledge)\}/g,
+    (_, key: string) => filled[key] ?? "",
+  );
+}
+
+/** Query de retrieval: tema del problema + complejidad (el libro la cubre; TLE la necesita). */
+export function retrievalQuery(ragQuery: string, verdict?: string): string {
+  const extra =
+    verdict === "TLE"
+      ? "complejidad temporal espacial notación O ciclos anidados tiempo de ejecución"
+      : "complejidad temporal espacial notación O";
+  return `${ragQuery} ${extra}`;
+}
+
 export function buildCoachQuestion(args: {
   level: number;
   verdict: string;
@@ -49,18 +82,40 @@ export function buildCoachQuestion(args: {
   const extra = args.userQuestion?.trim()
     ? `\nPregunta del alumno: ${args.userQuestion.trim()}`
     : "";
-  return `${levelInstruction(args.level)}\nVeredicto: ${args.verdict}.\nTema: ${args.ragQuery}.${extra}`;
+  return `${retrievalQuery(args.ragQuery, args.verdict)}\nVeredicto: ${args.verdict}.${extra}`;
+}
+
+const EMPTY_KB =
+  /sorry!?\s*no relevant content was found in the knowledge base!?/i;
+
+/** Si RAGFlow abortó con el empty_response en inglés, no se lo mostramos al alumno. */
+export function scrubCoachAnswer(
+  answer: string,
+  verdict: string,
+  level: number,
+): string {
+  const t = answer.trim();
+  if (t && !EMPTY_KB.test(t)) return t;
+  if (level === 1) {
+    return `El juez dio ${verdict}. Con el enunciado y tu código: ¿qué caso o límite no estás cubriendo? No te digo cómo arreglarlo.`;
+  }
+  if (level === 2) {
+    return `Veredicto ${verdict}. ¿Qué pide el enunciado (límites o complejidad) que tu código todavía no respeta?`;
+  }
+  return `Piensa el método desde el enunciado y la complejidad que implican los límites. Sin dump de código.`;
 }
 
 export function coachPromptConfig() {
   return {
     system: COACH_SYSTEM,
     quote: true,
-    empty_response:
-      "En el libro no hay un párrafo claro para este problema. Sigo con el enunciado y el veredicto, sin inventar del libro.",
+    // Vacío a propósito: si el índice no trae chunks, RAGFlow NO debe abortar
+    // con "Sorry! No relevant content…" — el LLM sigue con enunciado + código.
+    empty_response: "",
+    refine_multiturn: false,
     prologue: "Pide una pista sobre el problema que estás resolviendo.",
     parameters: [
-      { key: "knowledge", optional: false },
+      { key: "knowledge", optional: true },
       { key: "statement", optional: true },
       { key: "verdict", optional: true },
       { key: "code", optional: true },

@@ -6,11 +6,15 @@ import {
   buildCoachQuestion,
   clipForPrompt,
   levelInstruction,
+  retrievalQuery,
+  scrubCoachAnswer,
 } from "./prompts";
+import { chatWithBookTool, claudeToolsEnabled } from "./claude";
 import {
   chatComplete,
   createRagflowSession,
   retrieve,
+  type ChatResult,
   type ChunkPosition,
 } from "./ragflow";
 import {
@@ -45,17 +49,6 @@ function userVisibleContent(level: number, question?: string): string {
   const typed = question?.trim();
   if (typed) return typed;
   return LEVEL_META.find((m) => m.id === level)?.title ?? `Nivel ${level}`;
-}
-
-function historyForRag(
-  messages: Array<{ role: string; content: string }>,
-): string {
-  if (messages.length === 0) return "";
-  const recent = messages.slice(-20);
-  const lines = recent.map((m) =>
-    `${m.role === "user" ? "Alumno" : "Coach"}: ${m.content}`,
-  );
-  return `\n\nConversación previa:\n${lines.join("\n")}`;
 }
 
 function sessionChat(
@@ -104,6 +97,36 @@ async function ownedSession(
   return { session, submit };
 }
 
+async function ragflowChat(
+  session: HintSessionRow,
+  user_id: string,
+  question: string,
+  submit: SubmitRow,
+  mapping: { topic: string; rag_query: string },
+  statement: string,
+  level: number,
+  code: string,
+): Promise<ChatResult> {
+  let ragflowSessionId = session.ragflow_session_id;
+  if (!ragflowSessionId) {
+    ragflowSessionId = await createRagflowSession(
+      `codazo-${user_id}-${session.id}`,
+    );
+    await setHintSessionRagflowId(session.id, ragflowSessionId);
+  }
+  return chatComplete({
+    sessionId: ragflowSessionId,
+    question,
+    verdict: submit.verdict,
+    code,
+    statement,
+    rag_query: mapping.rag_query,
+    topic: mapping.topic,
+    level,
+    level_instruction: levelInstruction(level),
+  });
+}
+
 export const ask = action({
   args: {
     hint_session_id: v.string(),
@@ -124,15 +147,13 @@ export const ask = action({
     }
 
     const mapping = mappingForAlias(submit.alias);
-    const prior = await listHintMessages(session.id);
     const statement = await loadStatement(submit.alias);
-    const q =
-      buildCoachQuestion({
-        level,
-        verdict: submit.verdict,
-        ragQuery: mapping.rag_query,
-        userQuestion: question,
-      }) + historyForRag(prior);
+    const q = buildCoachQuestion({
+      level,
+      verdict: submit.verdict,
+      ragQuery: mapping.rag_query,
+      userQuestion: question,
+    });
 
     await insertHintMessage({
       session_id: session.id,
@@ -142,37 +163,39 @@ export const ask = action({
       meta: { prompt: q },
     });
 
-    let ragflowSessionId = session.ragflow_session_id;
-    if (!ragflowSessionId) {
-      ragflowSessionId = await createRagflowSession(
-        `codazo-${user_id}-${session.id}`,
-      );
-      await setHintSessionRagflowId(session.id, ragflowSessionId);
+    const code = clipForPrompt(submit.source ?? "", 8000);
+    let chat: ChatResult;
+    if (claudeToolsEnabled()) {
+      try {
+        chat = await chatWithBookTool({
+          question: q,
+          verdict: submit.verdict,
+          code,
+          statement,
+          level,
+        });
+      } catch (err) {
+        console.error("Claude+tools falló, se usa RAGFlow chat", err);
+        chat = await ragflowChat(session, user_id, q, submit, mapping, statement, level, code);
+      }
+    } else {
+      chat = await ragflowChat(session, user_id, q, submit, mapping, statement, level, code);
     }
-
-    const chat = await chatComplete({
-      sessionId: ragflowSessionId,
-      question: q,
-      verdict: submit.verdict,
-      code: clipForPrompt(submit.source ?? "", 8000),
-      statement,
-      rag_query: mapping.rag_query,
-      topic: mapping.topic,
-      level,
-      level_instruction: levelInstruction(level),
-    });
 
     let positions: ChunkPosition[] = chat.positions;
     if (positions.length === 0) {
-      const chunks = await retrieve(mapping.rag_query);
+      const chunks = await retrieve(
+        retrievalQuery(mapping.rag_query, submit.verdict),
+      );
       positions = chunks.flatMap((c) => c.positions);
     }
 
+    const answer = scrubCoachAnswer(chat.answer, submit.verdict, level);
     await insertHintMessage({
       session_id: session.id,
       level,
       role: "assistant",
-      content: chat.answer,
+      content: answer,
       meta: { positions, chunks: chat.chunks },
     });
 
@@ -195,7 +218,7 @@ export const ask = action({
       user_id,
       level,
       unlocked_level: unlocked,
-      answer: chat.answer,
+      answer,
       positions,
       chunks: chat.chunks,
       topic: mapping.topic,
