@@ -126,6 +126,15 @@ postgres:
   stale_timeout: 30
   sslmode: require
   channel_binding: require
+  # Neon's compute auto-suspends on idle. Without a short connect_timeout,
+  # a dead connection hangs at the OS's default TCP timeout (minutes) before
+  # RetryingPooledPostgresqlDatabase's reconnect logic (db_models.py) ever
+  # gets a chance to run — the whole app looks dead until that timeout fires.
+  connect_timeout: 5
+  keepalives: 1
+  keepalives_idle: 30
+  keepalives_interval: 10
+  keepalives_count: 3
 # GaussDB metadata DB is configured through GAUSSDB_METADATA_* environment
 # variables and is intentionally not rendered into service_conf.yaml.
 s3:
